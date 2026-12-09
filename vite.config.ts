@@ -4,4 +4,5 @@ import tailwindcss from "@tailwindcss/vite";
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  server: { proxy: { "/api": { target: "https://briefready-zoi3.vercel.app", changeOrigin: true } } },
 });
