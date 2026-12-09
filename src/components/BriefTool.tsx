@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import "../tool.css";
+import AiPanel from "./AiPanel";
 import {
   analyse, applyReply, buildDoc, buildQuestions, renderMarkdown, renderText,
   EXAMPLES, MAX_CHARS, PRIORITY_LABEL, TYPE_LABEL, type Item, type Status,
@@ -50,6 +51,7 @@ export default function BriefTool() {
   const [tab, setTab] = useState<Tab>("evidence");
   const [active, setActive] = useState("deliverable");
   const [notice, setNotice] = useState("");
+  const [extra, setExtra] = useState<string[]>([]); // AI-suggested questions the user chose to add
   const patch = (p: Partial<Saved>) => setS((c) => ({ ...c, ...p }));
 
   useEffect(() => {
@@ -72,22 +74,23 @@ export default function BriefTool() {
     missing: items.filter((i) => i.status === "missing").length,
   };
   const activeItem = items.find((i) => i.id === active) ?? items[0];
-  const doc = analysis ? buildDoc(analysis.type, items, s.edits, s.checked, questions.map((x) => x.text)) : null;
-  const questionText = questions.map((x, i) => `${i + 1}. ${x.text}`).join("\n");
+  const allTexts = [...questions.map((x) => x.text), ...extra];
+  const doc = analysis ? buildDoc(analysis.type, items, s.edits, s.checked, allTexts) : null;
+  const questionText = allTexts.map((q, i) => `${i + 1}. ${q}`).join("\n");
   const message = `Hi! Before I start, a few quick questions:\n\n${questionText}\n\nThanks!`;
 
   function run() {
     if (!s.request.trim()) { setNotice("Paste a client message first."); return; }
     patch({ analysed: s.request, appliedReply: "", overrides: {}, edits: {}, checked: {}, qEdits: {} });
-    setActive("deliverable"); setTab("evidence");
+    setActive("deliverable"); setTab("evidence"); setExtra([]);
   }
   function useExample(text: string) {
     patch({ request: text, analysed: text, appliedReply: "", reply: "", overrides: {}, edits: {}, checked: {}, qEdits: {} });
-    setActive("deliverable"); setTab("evidence");
+    setActive("deliverable"); setTab("evidence"); setExtra([]);
   }
   function clearAll() {
     try { localStorage.removeItem(KEY); } catch { /* ignore */ }
-    setS(blank); setNotice("All saved data cleared.");
+    setS(blank); setExtra([]); setNotice("All saved data cleared.");
   }
   async function copy(value: string, msg: string) {
     try { await navigator.clipboard.writeText(value); setNotice(msg); }
@@ -133,7 +136,7 @@ export default function BriefTool() {
             <p className="tool-kicker">The rule / 001</p>
             <h2>No quote.<br /><em>No claim.</em></h2>
             <p>Confirmed details come from the client's own words. Everything else stays “To be confirmed”.</p>
-            <div className="guidance-foot">● Runs in your browser · Drafts are for human review</div>
+            <div className="guidance-foot">● Analysed in your browser · AI only on click · Drafts are for human review</div>
           </aside>
         </div>
 
@@ -258,7 +261,7 @@ export default function BriefTool() {
                       <h3>Ask what<br /><em>matters.</em></h3>
                       <p>Ordered by what blocks the work first. Edit the wording before you send it.</p>
                       <div className="export-row">
-                        <button type="button" className="primary-action" disabled={!questions.length} onClick={() => copy(questionText, "Questions copied.")}>Copy questions ↗</button>
+                        <button type="button" className="primary-action" disabled={!allTexts.length} onClick={() => copy(questionText, "Questions copied.")}>Copy questions ↗</button>
                         <a className="outline-action" target="_blank" rel="noopener noreferrer"
                           href={`mailto:?subject=${encodeURIComponent("Quick questions about your project")}&body=${encodeURIComponent(message)}`}>Email</a>
                         <a className="outline-action" target="_blank" rel="noopener noreferrer"
@@ -277,6 +280,17 @@ export default function BriefTool() {
                           </div>
                         </div>
                       ))}
+                    
+                      {extra.map((q, i) => (
+                        <div className="question-row" key={q}>
+                          <span className="question-number">{String(questions.length + i + 1).padStart(2, "0")}</span>
+                          <div>
+                            <span className="question-priority">AI suggestion</span>
+                            <p style={{ margin: 0 }}>{q}</p>
+                            <button type="button" className="text-action" onClick={() => setExtra(extra.filter((x) => x !== q))}>Remove</button>
+                          </div>
+                        </div>
+                      ))}
                     </div>
                   </div>
                   <div className="reply-card">
@@ -288,12 +302,21 @@ export default function BriefTool() {
                   </div>
                 </>
               )}
+            
+              <div id="ai-panel"><AiPanel
+                    analysis={analysis}
+                    items={items}
+                    questions={allTexts}
+                    edits={s.edits}
+                    onAddQuestion={(q) => setExtra((e) => (!q.trim() || e.includes(q) ? e : [...e, q]))}
+                    onUseText={useExample}
+                  /></div>
             </div>
           )}
         </section>
       </div>
 
-      <footer className="tool-footer"><strong>BriefReady</strong><span>Clarity before commitment.</span><span>Rule-based · Your text never leaves this browser</span></footer>
+      <footer className="tool-footer"><strong>BriefReady</strong><span>Clarity before commitment.</span><span>Rule-based engine in your browser · Text is sent out only if you press an AI or Send button</span></footer>
       {notice && <div className="tool-toast" role="status"><span>{notice}</span><button type="button" onClick={() => setNotice("")} aria-label="Dismiss notice">×</button></div>}
     </main>
   );

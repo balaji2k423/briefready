@@ -1,0 +1,16 @@
+#scope-sheet{display:none}
+@media print{
+  @page{margin:18mm}
+  body{background:#fff!important}
+  body > *:not(#scope-sheet){display:none!important}
+  #scope-sheet{display:block;color:#000;background:#fff;font:11pt/1.5 Inter,Arial,sans-serif}
+  #scope-sheet h1{font-size:22pt;margin:0 0 4pt}
+  #scope-sheet h2{font-size:13pt;margin:18pt 0 6pt;border-bottom:1px solid #000;padding-bottom:3pt}
+  #scope-sheet .sub{margin:0;color:#444;font-size:10pt}
+  #scope-sheet table{width:100%;border-collapse:collapse}
+  #scope-sheet th{width:32%;text-align:left;vertical-align:top;padding:5pt 8pt 5pt 0}
+  #scope-sheet td{padding:5pt 0;border-bottom:1px solid #ccc}
+  #scope-sheet small{color:#555}
+  #scope-sheet li{margin:3pt 0}
+  #scope-sheet .sign{display:flex;justify-content:space-between;margin-top:36pt}
+}

@@ -11,7 +11,7 @@ const steps = [
 const features = [
   { icon: "✦", title: "Nothing invented", text: "Every Confirmed point quotes the request. Gaps read “To be confirmed”." },
   { icon: "◎", title: "Vague words flagged", text: "“Modern”, “simple” and “ASAP” are caught and explained." },
-  { icon: "◈", title: "Private by design", text: "Your text is analysed in your browser and never sent to a server." },
+  { icon: "◈", title: "Private by design", text: "Your text is analysed in your browser. It leaves only if you press an AI or Send button." },
   { icon: "❖", title: "Questions that get answers", text: "Short, and ordered by what blocks the work first." },
   { icon: "✎", title: "Fully editable", text: "Change any label or line before you copy or download." },
   { icon: "◐", title: "Accessible", text: "Status shown by text and icon, keyboard friendly, works on phones." },
@@ -20,7 +20,7 @@ const features = [
 const stats = [
   { icon: "🛡", big: "0", small: "Invented details" },
   { icon: "❝", big: "100%", small: "Claims quoted" },
-  { icon: "🔒", big: "Browser", small: "Text never leaves" },
+  { icon: "🔒", big: "Browser", small: "Analysis runs here" },
 ];
 
 export default function Hero() {

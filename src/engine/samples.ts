@@ -1,0 +1,23 @@
+/** Author-written sample requests. Replace or extend with the anonymised requests collected in research. */
+export const SAMPLES: { text: string; expect: [id: string, term: string][] }[] = [
+  { text: "Build a modern website quickly.", expect: [["design", "modern"], ["deadline", "quickly"]] },
+  { text: "We need a simple website ASAP.", expect: [["design", "simple"], ["deadline", "asap"]] },
+  { text: "Make a clean, professional website. Needs to be live soon.", expect: [["design", "clean"], ["deadline", "soon"]] },
+  { text: "I want a cheap website with a user-friendly design.", expect: [["budget", "cheap"], ["features", "user-friendly"]] },
+  { text: "Need an affordable online store built fast.", expect: [["budget", "affordable"], ["deadline", "fast"]] },
+  { text: "Create a beautiful landing page for my startup urgently.", expect: [["design", "beautiful"], ["deadline", "urgent"]] },
+  { text: "Build a mobile app for my gym, user-friendly and ready ASAP.", expect: [["platform", "mobile"], ["features", "user-friendly"], ["deadline", "asap"]] },
+  { text: "I need an interactive dashboard, simple and modern, for my team.", expect: [["features", "interactive"], ["design", "simple"]] },
+  { text: "Design a minimalist logo for my cafe quickly.", expect: [["style", "minimalist"], ["deadline", "quickly"]] },
+  { text: "Need a premium poster, nice colors, in a rush.", expect: [["style", "premium"], ["brand", "colors"], ["deadline", "rush"]] },
+  { text: "Write a short blog post about our new product, engaging tone, soon.", expect: [["length", "short"], ["audience", "engaging"], ["deadline", "soon"]] },
+  { text: "I need articles, detailed and catchy, delivered urgently.", expect: [["length", "detailed"], ["audience", "catchy"], ["deadline", "urgent"]] },
+  { text: "Build an e-commerce site that is functional and complete.", expect: [["features", "functional"]] },
+  { text: "We want a website with perfect quality, ready by tomorrow.", expect: [["done", "perfect"], ["deadline", "tomorrow"]] },
+  { text: "Build a website. Budget is flexible. Needs many pages.", expect: [["budget", "budget"], ["pages", "many pages"]] },
+  { text: "Make an Android app, basic and cheap, done within a few days.", expect: [["features", "basic"], ["budget", "cheap"]] },
+  { text: "Need a brochure with a fresh, creative look and high-end feel.", expect: [["style", "fresh"], ["done", "high-end"]] },
+  { text: "We need some help with stuff, simple things, done ASAP.", expect: [["requirements", "stuff"], ["deadline", "asap"]] },
+  { text: "Looking for a modern, clean website with user-friendly navigation, ready by the weekend.", expect: [["design", "modern"], ["features", "user-friendly"], ["deadline", "by the weekend"]] },
+  { text: "Build a web app, advanced and powerful, cheap, ASAP.", expect: [["features", "advanced"], ["budget", "cheap"], ["deadline", "asap"]] },
+];
