@@ -1,5 +1,5 @@
 // Vercel serverless function. Key stays on the server: set GEMINI_API_KEY (free from aistudio.google.com/apikey) in Vercel env vars.
-const MODEL = process.env.GEMINI_MODEL ?? "gemini-2.5-flash";
+const MODELS = [process.env.GEMINI_MODEL, "gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-flash"].filter(Boolean) as string[];
 
 // Best-effort abuse guard (in memory, per server instance). Stops casual credit draining.
 const hits = new Map<string, number[]>();
@@ -18,19 +18,26 @@ function limited(req: any, perMin: number, daily: number): string | null {
 
 
 async function callAi(system: string, user: string): Promise<any> {
-  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
-    method: "POST",
-    headers: { "content-type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY ?? "" },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: system }] },
-      contents: [{ role: "user", parts: [{ text: user }] }],
-      generationConfig: { responseMimeType: "application/json", maxOutputTokens: 1500, temperature: 0.2 },
-    }),
-  });
-  if (!r.ok) throw new Error(`AI service returned ${r.status}`);
-  const d = await r.json();
-  const raw: string = d.candidates?.[0]?.content?.parts?.[0]?.text ?? "{}";
-  return JSON.parse(raw.replace(/```json|```/g, "").trim());
+  let last = "AI request failed";
+  for (const model of MODELS) {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY ?? "" },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: system }] },
+        contents: [{ role: "user", parts: [{ text: user }] }],
+        generationConfig: { responseMimeType: "application/json", maxOutputTokens: 1500, temperature: 0.2 },
+      }),
+    });
+    if (r.ok) {
+      const d = await r.json();
+      const raw: string = d.candidates?.[0]?.content?.parts?.[0]?.text ?? "{}";
+      return JSON.parse(raw.replace(/```json|```/g, "").trim());
+    }
+    last = `AI service returned ${r.status} (${model}): ${(await r.text()).slice(0, 200)}`;
+    if (r.status !== 404) break; // only try the next model when this one does not exist
+  }
+  throw new Error(last);
 }
 
 const GAPS = `You review a client's project request for a freelancer.
@@ -69,6 +76,7 @@ export default async function handler(req: any, res: any) {
     }
     return res.status(400).json({ error: "Unknown mode" });
   } catch (e: any) {
+    console.error("api/ai failed:", e);
     return res.status(502).json({ error: e.message ?? "AI failed" });
   }
 }
