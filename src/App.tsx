@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import Hero from "./components/Hero";
-import ScrollStory from "./components/ScrollStory";
+
 import BriefTool from "./components/BriefTool";
 import ClientReply from "./components/ClientReply";
 
@@ -16,7 +16,7 @@ export default function App() {
     <>
       <a className="skip-link" href="#tool">Skip to workspace</a>
       <Hero />
-      <ScrollStory />
+      
       <BriefTool />
     </>
   );
