@@ -5,23 +5,52 @@ import {
   analyse, applyReply, buildDoc, buildQuestions, renderMarkdown, renderText,
   EXAMPLES, MAX_CHARS, PRIORITY_LABEL, TYPE_LABEL, type Item, type Status,
 } from "../engine/analyse";
+import { applyReplyHistory, findReplyConflicts, replyEvidence, type ReplyHistoryEntry } from "../engine/reply-history";
 
 type Tab = "evidence" | "brief" | "questions";
 type Saved = {
   request: string; analysed: string; reply: string; appliedReply: string;
   edits: Record<string, string>; overrides: Record<string, Status>;
   checked: Record<string, boolean>; qEdits: Record<string, string>;
+  replyHistory: ReplyRecord[];
 };
+type ReplyRecord = ReplyHistoryEntry;
+type LocalProject = { id: string; name: string; updatedAt: string; state: Saved };
 
 const KEY = "briefready:v1";
-const blank: Saved = { request: "", analysed: "", reply: "", appliedReply: "", edits: {}, overrides: {}, checked: {}, qEdits: {} };
+const PROJECTS_KEY = "briefready:projects:v1";
+const blank: Saved = { request: "", analysed: "", reply: "", appliedReply: "", edits: {}, overrides: {}, checked: {}, qEdits: {}, replyHistory: [] };
 const symbols: Record<Status, string> = { confirmed: "✓", unclear: "?", missing: "—" };
+
+function validItem(value: unknown): value is Item {
+  if (!value || typeof value !== "object") return false;
+  const item = value as Partial<Item>;
+  return typeof item.id === "string" && typeof item.label === "string" && ["confirmed", "unclear", "missing"].includes(item.status ?? "") && [1, 2, 3].includes(item.priority ?? 0) && typeof item.quote === "string" && Number.isInteger(item.start) && Number.isInteger(item.end) && typeof item.reason === "string" && typeof item.question === "string" && (item.source === "request" || item.source === "reply");
+}
+
+function validReply(value: unknown): value is ReplyRecord {
+  if (!value || typeof value !== "object") return false;
+  const record = value as Partial<ReplyRecord>;
+  return typeof record.id === "string" && typeof record.text === "string" && record.text.length <= MAX_CHARS && typeof record.createdAt === "string" && Array.isArray(record.items) && record.items.every(validItem) && Array.isArray(record.conflicts) && record.conflicts.every((id) => typeof id === "string");
+}
 
 function load(): Saved {
   try {
     const raw = localStorage.getItem(KEY);
-    return raw ? { ...blank, ...JSON.parse(raw) } : blank;
+    if (!raw) return blank;
+    const value = JSON.parse(raw);
+    if (!value || typeof value !== "object") return blank;
+    const saved = { ...blank, ...value, replyHistory: Array.isArray(value.replyHistory) ? value.replyHistory : [] };
+    if (typeof saved.request !== "string" || typeof saved.analysed !== "string" || !saved.edits || typeof saved.edits !== "object" || !saved.overrides || typeof saved.overrides !== "object" || !saved.checked || typeof saved.checked !== "object" || !saved.qEdits || typeof saved.qEdits !== "object" || !saved.replyHistory.every(validReply)) return blank;
+    return saved;
   } catch { return blank; }
+}
+
+function loadProjects(): LocalProject[] {
+  try {
+    const value = JSON.parse(localStorage.getItem(PROJECTS_KEY) || "[]");
+    return Array.isArray(value) ? value.filter((p) => p && typeof p.id === "string" && typeof p.name === "string" && p.state && typeof p.state.request === "string" && Array.isArray(p.state.replyHistory) && p.state.replyHistory.every(validReply)) : [];
+  } catch { return []; }
 }
 
 /** Splits the original text into plain-text pieces, marking quoted phrases. */
@@ -52,20 +81,32 @@ export default function BriefTool() {
   const [active, setActive] = useState("deliverable");
   const [notice, setNotice] = useState("");
   const [extra, setExtra] = useState<string[]>([]); // AI-suggested questions the user chose to add
+  const [projects, setProjects] = useState<LocalProject[]>(loadProjects);
+  const [activeProjectId, setActiveProjectId] = useState("");
   const patch = (p: Partial<Saved>) => setS((c) => ({ ...c, ...p }));
 
   useEffect(() => {
     try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* storage unavailable */ }
   }, [s]);
+  useEffect(() => {
+    try { localStorage.setItem(PROJECTS_KEY, JSON.stringify(projects)); } catch { setNotice("Browser storage is full. Export a project file before continuing."); }
+  }, [projects]);
+  useEffect(() => {
+    if (!activeProjectId) return;
+    setProjects((current) => current.map((project) => project.id === activeProjectId ? { ...project, state: s, updatedAt: new Date().toISOString() } : project));
+  }, [s, activeProjectId]);
 
   const analysis = useMemo(() => (s.analysed ? analyse(s.analysed) : null), [s.analysed]);
   const items = useMemo<Item[]>(() => {
     if (!analysis) return [];
-    return applyReply(analysis, s.appliedReply).map((it) => {
+    const settled = applyReplyHistory(analysis, s.replyHistory);
+    const withLegacyReply = s.appliedReply && !s.replyHistory.some((record) => record.text === s.appliedReply)
+      ? applyReply({ ...analysis, items: settled }, s.appliedReply) : settled;
+    return withLegacyReply.map((it) => {
       const o = s.overrides[it.id];
       return o && (o !== "confirmed" || it.quote) ? { ...it, status: o } : it;
     });
-  }, [analysis, s.appliedReply, s.overrides]);
+  }, [analysis, s.appliedReply, s.replyHistory, s.overrides]);
 
   const questions = buildQuestions(items).map((x) => ({ ...x, text: s.qEdits[x.id] ?? x.text }));
   const counts = {
@@ -81,16 +122,19 @@ export default function BriefTool() {
 
   function run() {
     if (!s.request.trim()) { setNotice("Paste a client message first."); return; }
-    patch({ analysed: s.request, appliedReply: "", overrides: {}, edits: {}, checked: {}, qEdits: {} });
+    setActiveProjectId("");
+    patch({ analysed: s.request, reply: "", appliedReply: "", replyHistory: [], overrides: {}, edits: {}, checked: {}, qEdits: {} });
     setActive("deliverable"); setTab("evidence"); setExtra([]);
   }
   function useExample(text: string) {
-    patch({ request: text, analysed: text, appliedReply: "", reply: "", overrides: {}, edits: {}, checked: {}, qEdits: {} });
+    setActiveProjectId("");
+    patch({ request: text, analysed: text, appliedReply: "", reply: "", replyHistory: [], overrides: {}, edits: {}, checked: {}, qEdits: {} });
     setActive("deliverable"); setTab("evidence"); setExtra([]);
   }
   function clearAll() {
     try { localStorage.removeItem(KEY); } catch { /* ignore */ }
-    setS(blank); setExtra([]); setNotice("All saved data cleared.");
+    try { localStorage.removeItem(PROJECTS_KEY); } catch { /* ignore */ }
+    setActiveProjectId(""); setProjects([]); setS(blank); setExtra([]); setNotice("All local drafts and saved projects cleared.");
   }
   async function copy(value: string, msg: string) {
     try { await navigator.clipboard.writeText(value); setNotice(msg); }
@@ -98,10 +142,55 @@ export default function BriefTool() {
   }
   function applyClientReply() {
     if (!analysis) return;
-    const before = analysis.items.filter((i) => i.status === "confirmed").length;
-    const after = applyReply(analysis, s.reply).filter((i) => i.status === "confirmed").length;
-    patch({ appliedReply: s.reply });
-    setNotice(after > before ? `${after - before} point(s) settled by the reply.` : "The reply did not settle any open point.");
+    const text = s.reply.trim();
+    if (!text) { setNotice("Paste a client reply first."); return; }
+    if (s.replyHistory.some((record) => record.text === text)) { setNotice("This reply is already in the history."); return; }
+    const answerItems = replyEvidence(analysis, text);
+    const conflicts = findReplyConflicts(s.replyHistory, answerItems);
+    const record: ReplyRecord = { id: `reply-${Date.now()}`, text, createdAt: new Date().toISOString(), items: answerItems, conflicts };
+    const before = items.filter((i) => i.status === "confirmed").length;
+    const after = applyReply({ ...analysis, items }, text).filter((i) => i.status === "confirmed").length;
+    patch({ appliedReply: text, replyHistory: [...s.replyHistory, record] });
+    setNotice(conflicts.length ? `Reply saved. ${conflicts.length} changed detail(s) need your review.` : after > before ? `${after - before} point(s) settled by the reply.` : "Reply saved in the clarification history.");
+  }
+
+  function saveProject() {
+    if (!analysis) { setNotice("Analyse a request before saving a project."); return; }
+    const name = window.prompt("Name this project")?.trim();
+    if (!name) return;
+    const id = `project-${Date.now()}`;
+    setProjects((current) => [{ id, name: name.slice(0, 80), updatedAt: new Date().toISOString(), state: s }, ...current]);
+    setActiveProjectId(id);
+    setNotice("Project saved in this browser.");
+  }
+
+  function openProject(id: string) {
+    const project = projects.find((item) => item.id === id);
+    if (!project) return;
+    setActiveProjectId(project.id); setS({ ...blank, ...project.state, replyHistory: project.state.replyHistory ?? [] }); setExtra([]); setNotice(`Opened “${project.name}”.`);
+  }
+
+  function exportProject() {
+    if (!analysis) { setNotice("Analyse a request before exporting a project."); return; }
+    const body = JSON.stringify({ format: "briefready-project", version: 1, exportedAt: new Date().toISOString(), state: s }, null, 2);
+    const url = URL.createObjectURL(new Blob([body], { type: "application/json" }));
+    const anchor = document.createElement("a"); anchor.href = url; anchor.download = "briefready-project.json"; anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setNotice("Project file downloaded. It includes the client request and replies; share it only with intended recipients.");
+  }
+
+  function importProject(file?: File) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const value = JSON.parse(String(reader.result));
+        const state = value?.state;
+        if (value?.format !== "briefready-project" || value.version !== 1 || !state || typeof state.request !== "string" || state.request.length > MAX_CHARS || typeof state.analysed !== "string" || state.analysed.length > MAX_CHARS || typeof state.reply !== "string" || state.reply.length > MAX_CHARS || !Array.isArray(state.replyHistory) || !state.replyHistory.every(validReply) || !state.edits || typeof state.edits !== "object" || !state.overrides || typeof state.overrides !== "object" || !state.checked || typeof state.checked !== "object" || !state.qEdits || typeof state.qEdits !== "object") throw new Error("invalid");
+        setActiveProjectId(""); setS({ ...blank, ...state }); setExtra([]); setTab("evidence"); setNotice("Project imported. Review it before using or sharing it.");
+      } catch { setNotice("That file is not a supported BriefReady project."); }
+    };
+    reader.readAsText(file);
   }
 
   return (
@@ -129,6 +218,17 @@ export default function BriefTool() {
             <div className="composer-actions">
               <button type="button" className="text-action" onClick={clearAll}>Clear all data</button>
               <button type="button" className="primary-action" onClick={run}>Analyse request →</button>
+            </div>
+            <div className="project-actions" aria-label="Saved projects">
+              <label htmlFor="saved-projects">Projects</label>
+              <select id="saved-projects" value="" onChange={(e) => openProject(e.target.value)}>
+                <option value="">Open a saved project…</option>
+                {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
+              </select>
+              <button type="button" className="outline-action" onClick={saveProject} disabled={!analysis}>Save project</button>
+              <button type="button" className="outline-action" onClick={exportProject} disabled={!analysis}>Export project file</button>
+              <label className="outline-action file-action" htmlFor="project-file">Import project file</label>
+              <input id="project-file" type="file" accept="application/json,.json" hidden onChange={(e) => { importProject(e.target.files?.[0]); e.currentTarget.value = ""; }} />
             </div>
           </section>
           <aside className="guidance-card">
@@ -299,6 +399,7 @@ export default function BriefTool() {
                     <label className="sr-only" htmlFor="reply-text">Client reply</label>
                     <textarea id="reply-text" rows={4} maxLength={MAX_CHARS} value={s.reply} onChange={(e) => patch({ reply: e.target.value })} placeholder="e.g. 5 pages, we'll send the logo, live by 15 March." />
                     <button type="button" className="primary-action" onClick={applyClientReply}>Update from reply →</button>
+                    {s.replyHistory.length > 0 && <div className="reply-history"><h4>Clarification history · {s.replyHistory.length}</h4>{s.replyHistory.map((record, index) => <article key={record.id}><div className="reply-history-title"><strong>Reply {index + 1}</strong><time dateTime={record.createdAt}>{new Date(record.createdAt).toLocaleDateString()}</time></div><p>{record.text}</p>{record.items.map((item) => <small key={item.id}>{item.label}: “{item.quote}”</small>)}{record.conflicts.map((id) => { const item = record.items.find((entry) => entry.id === id); return <p className="reply-conflict" key={id}>Review change to {item?.label ?? id}: this reply differs from an earlier answer. The earlier value remains in the draft until you decide what to keep.</p>; })}</article>)}</div>}
                   </div>
                 </>
               )}

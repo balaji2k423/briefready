@@ -1,0 +1,23 @@
+import { applyReply, type Analysis, type Item } from "./analyse";
+
+export type ReplyHistoryEntry = { id: string; text: string; createdAt: string; items: Item[]; conflicts: string[] };
+
+export function replyEvidence(analysis: Analysis, text: string): Item[] {
+  const unanswered = {
+    ...analysis,
+    items: analysis.items.map((item) => ({ ...item, status: "missing" as const, quote: "", start: -1, end: -1, source: "request" as const })),
+  };
+  return applyReply(unanswered, text).filter((item) => item.status === "confirmed" && item.source === "reply");
+}
+
+export function applyReplyHistory(analysis: Analysis, history: ReplyHistoryEntry[]): Item[] {
+  return history.reduce((items, entry) => {
+    const updated = applyReply({ ...analysis, items }, entry.text);
+    return items.map((item) => entry.conflicts.includes(item.id) ? item : updated.find((candidate) => candidate.id === item.id) ?? item);
+  }, analysis.items);
+}
+
+export function findReplyConflicts(history: ReplyHistoryEntry[], next: Item[]): string[] {
+  const previous = history.flatMap((entry) => entry.items);
+  return [...new Set(next.filter((item) => previous.some((old) => old.id === item.id && old.quote.toLowerCase() !== item.quote.toLowerCase())).map((item) => item.id))];
+}

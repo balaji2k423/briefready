@@ -21,3 +21,16 @@ export const SAMPLES: { text: string; expect: [id: string, term: string][] }[] =
   { text: "Looking for a modern, clean website with user-friendly navigation, ready by the weekend.", expect: [["design", "modern"], ["features", "user-friendly"], ["deadline", "by the weekend"]] },
   { text: "Build a web app, advanced and powerful, cheap, ASAP.", expect: [["features", "advanced"], ["budget", "cheap"], ["deadline", "asap"]] },
 ];
+
+export const EXTRACTION_SAMPLES: { text: string; expect: [id: string, quote: string][] }[] = [
+  { text: "Build a five-page website with a contact form and search.", expect: [["deliverable", "website"], ["pages", "five-page"], ["features", "contact form"]] },
+  { text: "Build a Shopify website. We will provide the copy and images and launch by 1 March 2027.", expect: [["deliverable", "website"], ["content", "We will provide the copy and images"], ["deadline", "1 March 2027"], ["tech", "Shopify"]] },
+  { text: "Build a website. Budget is $500. Done when the client approves the final version.", expect: [["deliverable", "website"], ["budget", "Budget is $500"], ["done", "Done when the client approves the final version"]] },
+  { text: "Need a mobile app for iOS; no user accounts.", expect: [["deliverable", "mobile app"], ["platform", "iOS"], ["features", "no user accounts"]] },
+  { text: "Design a brochure in PDF format with 3 revisions by next Friday.", expect: [["deliverable", "brochure"], ["format", "PDF"], ["rounds", "3 revisions"], ["deadline", "by next Friday"]] },
+  { text: "Create a report for 20 readers by 18 December 2026; we will send the text.", expect: [["deliverable", "report"], ["deadline", "18 December 2026"], ["content", "we will send the text"]] },
+  { text: "Create a booking website with Stripe payments and a calendar.", expect: [["deliverable", "website"], ["features", "booking"]] },
+  { text: "Build a mobile app for Android and iOS with payment integration.", expect: [["deliverable", "mobile app"], ["platform", "Android and iOS"], ["features", "payment"], ["tech", "integration"]] },
+  { text: "Make a clean 4-page website by next Friday.", expect: [["deliverable", "website"], ["pages", "4-page"], ["design", "clean"], ["deadline", "by next Friday"]] },
+  { text: "Build a website with five pages, a search feature, and an admin dashboard.", expect: [["deliverable", "website"], ["pages", "five pages"], ["features", "search"]] },
+];

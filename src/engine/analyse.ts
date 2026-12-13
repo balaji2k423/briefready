@@ -84,7 +84,10 @@ const S = {
   },
   features: {
     id: "features", label: "Features", priority: 1,
-    detect: [/\b(?:log ?in|sign[- ]?(?:in|up)|registration|checkout|payments?|online (?:booking|ordering)|booking|reservations?|contact form|newsletter|search|cart|admin (?:panel|dashboard)|chat|comments?|notifications?|reviews?|gallery|map|multi[- ]language|user accounts?|profiles?|wishlist|filters?)\b/i],
+    detect: [
+      /\b(?:no|without|do not need|don't need|exclude)\s+(?:any\s+)?(?:log ?in|sign[- ]?(?:in|up)|registration|user accounts?|profiles?)\b/i,
+      /\b(?:log ?in|sign[- ]?(?:in|up)|registration|checkout|payments?|online (?:booking|ordering)|booking|reservations?|contact form|newsletter|search|cart|admin (?:panel|dashboard)|chat|comments?|notifications?|reviews?|gallery|map|multi[- ]language|user accounts?|profiles?|wishlist|filters?)\b/i,
+    ],
     vague: [{ re: /\b(?:user[- ]friendly|easy to use|interactive|dynamic|functional|full(?:y)?[- ]featured|all (?:the )?features|basic|complete|advanced|smart|powerful)\b/i, reason: "A general quality word, not a function." }],
     missing: "No functions were specified.",
     ask: (x) => x ? `What should ${q(x)} mean in practice? Please list what users should be able to do.` : "What should users be able to do (for example send a message, book, sign in, or pay online)?",
@@ -143,7 +146,7 @@ const S = {
   },
   done: {
     id: "done", label: "Definition of done", priority: 2,
-    detect: [/\b(?:accept(?:ance)?(?: criteria)?|done when|complete when|considered (?:done|complete)|sign[- ]?off|approved by|success (?:means|metric|criteria)|passes? (?:all )?tests?)\b/i],
+    detect: [/\b(?:accept(?:ance)?(?: criteria)?|done when|complete when|considered (?:done|complete)|sign[- ]?off|approved by|success (?:means|metric|criteria)|passes? (?:all )?tests?)\b[^.!?;\n]{4,120}/i],
     vague: [{ re: /\b(?:works? (?:well|perfectly|properly)|good quality|high quality|high[- ]end|perfect|top[- ]notch|flawless)\b/i, reason: "Quality wording with no way to test it." }],
     missing: "No acceptance criteria were stated.",
     ask: () => "How will we both know the work is finished and accepted?",
@@ -164,7 +167,7 @@ const S = {
   },
   platform: {
     id: "platform", label: "Platforms", priority: 1,
-    detect: [/\b(?:ios|android|iphone|web app|pwa|flutter|react native|cross[- ]platform|desktop)\b/i],
+    detect: [/(?:android\s+(?:and|&)\s+(?:ios|iphone)|(?:ios|iphone)\s+(?:and|&)\s+android)\b/i, /\b(?:ios|android|iphone|web app|pwa|flutter|react native|cross[- ]platform|desktop)\b/i],
     vague: [{ re: /\b(?:mobile|phone)\b/i, reason: "Mobile is stated, but not which platforms." }],
     missing: "Target platforms were not stated.",
     ask: () => "Which platforms must it run on: iPhone, Android, web, or all of them?",
@@ -233,7 +236,7 @@ const SPECS: Record<ProjectType, Spec[]> = {
   website: [S.deliverable, S.pages, S.features, S.content, S.design, S.deadline, S.budget, S.techWeb, S.done],
   app: [S.deliverable, S.platform, S.features, S.content, S.design, S.deadline, S.budget, S.techApp, S.done],
   design: [S.deliverable, S.format, S.style, S.brandinfo, S.rounds, S.deadline, S.budget, S.done],
-  content: [S.deliverable, S.topic, S.length, S.audience, S.sources, S.rounds, S.deadline, S.budget, S.done],
+  content: [S.deliverable, S.content, S.topic, S.length, S.audience, S.sources, S.rounds, S.deadline, S.budget, S.done],
   general: [S.deliverable, S.requirements, S.content, S.deadline, S.budget, S.done],
 };
 
@@ -241,7 +244,7 @@ const TYPE_RE: Record<Exclude<ProjectType, "general">, RegExp> = {
   website: /\b(?:web ?sites?|web ?pages?|landing pages?|online (?:store|shop)|web ?shop|e-?commerce (?:site|store)|portfolio site|blog site|homepage)\b/i,
   app: /\b(?:mobile apps?|android apps?|ios apps?|iphone apps?|web apps?|apps?|applications?|saas|software|dashboard|portal|platform)\b/i,
   design: /\b(?:logos?|branding|brand identity|posters?|flyers?|banners?|brochures?|packaging|illustrations?|mock-?ups?|business cards?|infographics?)\b/i,
-  content: /\b(?:blog posts?|articles?|copywriting|newsletters?|captions?|e-?books?|scripts?|white ?papers?|case stud(?:y|ies)|product descriptions?|video)\b/i,
+  content: /\b(?:blog posts?|articles?|reports?|guides?|copywriting|newsletters?|captions?|e-?books?|scripts?|white ?papers?|case stud(?:y|ies)|product descriptions?|video)\b/i,
 };
 
 /* ---------- helpers ---------- */

@@ -1,178 +1,76 @@
 # BriefReady
 
-**Clear briefs from vague requests.**
+BriefReady turns an English-language project request into a traceable draft brief, a verification checklist, and prioritised client questions. Confirmed details require an exact quote from the request or a reply. The result is a draft for human review.
 
-BriefReady is a web tool for freelancers and small teams. Paste a client message and it shows what the request confirms, what is unclear and what is missing. It then builds an editable brief, a deliverables checklist and a prioritised list of questions to send back to the client.
+**Live product:** https://briefready-zoi3.vercel.app/
+**Public source:** https://github.com/balaji2k423/briefready
 
-> **The rule: No quote. No claim.**
-> A point is only marked *Confirmed* if the client's own words support it. Everything else reads "To be confirmed".
+## Run locally
 
-Built for the **Project Brief Review** hackathon (Round 2: The Build) by Balaji P.
+Requirements: Node.js 20.19+ or 22.12+ and npm.
 
-- **Live demo:** TODO add link
-- **Repository:** TODO add link
-
----
-
-## The problem
-
-Clients often send short requests like *"Build a modern website quickly."* They leave out the pages, features, content, deadline and definition of done. The builder then has to ask questions or guess, and guessing leads to rework, scope disputes and missed deadlines. BriefReady makes the gaps visible before a quote is given.
-
-## How it works
-
-1. **Paste** a client request (up to 10,000 characters).
-2. **Analyse** to classify each point as Confirmed, Unclear or Missing.
-3. **Review** the original text with highlighted phrases next to the classified points.
-4. **Edit** the brief, checklist and questions. You can change any label.
-5. **Send** the questions by copy, email or WhatsApp.
-6. **Update** from the client's reply. Points it settles move to Confirmed.
-
-| Status | Meaning | Evidence shown |
-|---|---|---|
-| Confirmed | The request states it explicitly | The quoted phrase |
-| Unclear | Mentioned in vague wording (for example "modern", "ASAP") | The quoted phrase and the reason |
-| Missing | An important decision the request does not address | No quote, because nothing was said |
-
-## Features
-
-- Single paste input, with the original wording shown beside the review
-- Rule-based extraction of deliverables, features, constraints, dates, budget and responsibilities
-- Vague-term flagging with a reason for each flag
-- Gap detection against a checklist of decisions the project type usually needs
-- Editable brief and deliverables checklist, built only from confirmed details
-- Prioritised client questions: *Blocks the work*, *Affects price or schedule*, *Nice to settle*
-- Copy to clipboard, download as `.md` or `.txt`, open in email or WhatsApp
-- Manual label override (a point cannot be set to Confirmed without a supporting quote)
-- English-only notice if other text is pasted
-
-### The three named improvements
-
-1. **Source highlighting.** Clicking a phrase in the original text selects its point, and clicking a point shows its phrase.
-2. **Project-type checklists.** The gap check adapts to the detected type: website, app, design work, written content or general.
-3. **Client reply update.** Paste the client's answer and the points it settles move to Confirmed, with the reply as the quoted source.
-
-## Why rules instead of a generative model
-
-A generative model can write wording the request never contained, which is the problem this product is meant to prevent. BriefReady uses sentence-level regular expressions and phrase lists. This keeps results repeatable (the same input always gives the same output), easy to test and easy to explain. A test checks that every displayed quote is an exact slice of the pasted text.
-
-## Tech stack
-
-| Layer | Choice |
-|---|---|
-| Front end | React + TypeScript, built with Vite |
-| Analysis engine | Pure TypeScript functions (`src/engine/analyse.ts`) |
-| Styling | Plain CSS (`hero.css`, `tool.css`) |
-| Export | Browser Clipboard API, Blob download, `mailto:` and WhatsApp links |
-| Storage | Browser `localStorage` for the current draft only |
-| Testing | Vitest |
-| Fonts | Inter, Playfair Display, Instrument Serif, IBM Plex Mono (Google Fonts) |
-
-There is no server, database, API or account system.
-
-## Project structure
-
-```text
-.
-├── public/
-│   └── hero.jpg              # hero background picture
-├── src/
-│   ├── App.tsx
-│   ├── index.css             # fonts and base styles
-│   ├── hero.css              # landing section styles
-│   ├── tool.css              # workspace styles
-│   ├── components/
-│   │   ├── Hero.tsx          # landing section
-│   │   └── BriefTool.tsx     # the workspace (paste, review, brief, questions)
-│   └── engine/
-│       ├── analyse.ts        # rule-based analysis engine
-│       └── analyse.test.ts   # Vitest checks
-└── README.md
-```
-
-## Getting started
-
-Requires Node.js 18 or newer.
-
-```bash
+```sh
 npm install
 npm run dev
 ```
 
-Open the local address shown in the terminal (usually `http://localhost:5173`).
+Open the address Vite prints. Build and run the checks with:
 
-Other commands:
-
-```bash
-npm run build      # production build into dist/
-npm run preview    # preview the production build
-npx vitest run     # run the engine tests
+```sh
+npm run build
+npm test
+npm run eval
 ```
 
-If Vitest is not installed yet: `npm install -D vitest`.
+The rule-based workflow works without service credentials. Optional AI helpers and email sending need `GEMINI_API_KEY`, `RESEND_API_KEY`, and `FROM_EMAIL` in the Vercel environment. Never commit those secrets. `GEMINI_MODEL` can optionally select a Gemini model.
 
-### Hero image
+## Main journey
 
-Put your background picture at `public/hero.jpg`. If you use another name or format (for example `.webp`), update `HERO_IMAGE` in `src/components/Hero.tsx`. If the file is missing, the hero falls back to a plain emerald gradient.
+1. Paste a client message or choose an example; analyse and inspect each source-backed result.
+2. Adjust the project type when needed, then edit the brief, checklist, and client questions.
+3. Save named projects in this browser, or export a portable project JSON file to transfer it to another device.
+4. Add replies one at a time. Earlier replies and exact quotes remain in the history; changed values are flagged for review.
+5. Copy or download the brief, or choose an optional AI/email action after reviewing the content.
 
-## Try it
+## Round 3 improvements
 
-Use the example chips under the text box:
+The three Round 2 commitments are addressed in the build:
 
-- **Vague website:** `Build a modern website quickly.` shows two Unclear points and several Missing ones.
-- **Bakery site:** a detailed request where pages, content, budget and deadline are Confirmed.
-- **Gym app:** shows the app checklist and the vague words "user-friendly" and "ASAP".
+1. **Saved, shareable briefs:** named projects are stored in the current browser. Export/import moves the full draft and history between devices. The file is readable JSON and can be shared with selected recipients.
+2. **Multi-reply history:** each reply is retained with its source evidence and timestamp. A later answer that changes a value is flagged. BriefReady keeps the earlier settled value until a person decides how to edit the draft.
+3. **Stronger extraction and measurable checks:** the rules now capture negative feature requirements as written, full acceptance conditions, report deliverables, writing asset ownership, and combined Android/iOS wording. Two labelled regression sets report precision and recall below.
 
-Then open the **Client questions** tab, paste a reply such as `5 pages, we'll send the logo, live by 15 March.` and press *Update from reply*.
+## Evaluation
 
-## Testing
+`npm run eval` runs both authored sets and prints the details:
 
-`src/engine/analyse.test.ts` checks that:
+- **Vague-term set:** 20 requests, 45 expected vague phrases. 45 true positives, 1 false positive, 0 false negatives: **97.8% precision, 100% recall**.
+- **Varied extraction set:** 10 requests, 33 expected category/quote pairs. 33 true positives, 0 false positives, 0 false negatives: **100% precision, 100% recall**.
 
-- every Confirmed point is an exact slice of the pasted text, with a non-empty quote
-- the same input always produces the same output
-- vague words such as "modern" and "quickly" are flagged as Unclear
+These small, hand-written development examples are not an independent test set and do not establish broad real-world accuracy. No participant research or usability sessions are claimed. The tests also verify exact source spans, repeatability, reply settlement, and contradiction flags.
 
-## Responsible design
+## Technical design
 
-| Area | Approach |
-|---|---|
-| Privacy | Pasted text is analysed in the browser and is never sent to a server. No accounts and no analytics. The current draft is kept in `localStorage`, and a **Clear all data** button removes it. |
-| Security | Pasted text is always rendered as plain text, never as HTML. Input length is capped at 10,000 characters. |
-| Human oversight | Output is labelled as a draft. Every field, label and question can be edited. Nothing is sent automatically. Email and WhatsApp open only when you click them. |
-| Avoiding false certainty | Unresolved points read "To be confirmed". Uncertain matches are shown as Unclear, never Confirmed. |
-| Accessibility | Status is shown by text and icon, not colour alone. Keyboard operable, labelled form fields, usable at phone widths, motion reduced for users who ask for it. |
+- **Frontend:** React 19, TypeScript, Vite 8, and CSS.
+- **Rule engine:** deterministic TypeScript patterns in `src/engine/analyse.ts`; no AI model is used for the main analysis.
+- **Evidence:** each extraction includes its source, exact text, and character offsets. Missing points have no invented quote.
+- **Reply history:** `src/engine/reply-history.ts` applies replies in order and flags changes without silently replacing earlier decisions.
+- **Optional AI:** Vercel serverless functions call Gemini for additional gap suggestions, email drafting, and translation. Findings are checked against source text before display.
+- **Optional email:** the Resend function sends only after the user presses Send and confirms the recipient.
+- **Storage:** localStorage holds the working draft and named saves. No project database, login, or hosted collaboration is included.
+- **Portable sharing:** exported project JSON includes client text, edits, checklists, questions, and replies. It is not encrypted, password-protected, or revocable. Treat it as client data and share it only with intended recipients.
+- **Limits:** English-focused rules can miss unusual wording, one result per category may not capture every repeated feature, and a contradiction needs human judgement. Each request and reply is capped at 10,000 characters.
 
-Note: the page loads fonts from Google Fonts. This request does not include any pasted text.
+## Improvements since Round 2
 
-## Known limitations
-
-- English requests only.
-- Rule-based extraction can miss unusual wording. Uncertain matches are shown as Unclear so the user can review them.
-- Project type is detected from keywords, so a mixed request may be classified as the type with the most matches.
-- Dates and amounts are recognised by pattern, not understood. "Next Friday" is flagged as relative timing.
-- Drafts are stored per browser, not synced across devices.
+The original source highlighting, project-specific checklists, and client reply update remain. The Round 3 changes add named local saves and portable files, ordered reply evidence with conflict flags, broader pattern coverage, and measurable evaluation output. The shareable project is a file, not cloud sync or an access-controlled link.
 
 ## Roadmap
 
-- More project types and larger word lists, extended from real sample requests
-- Contradiction detection (for example "cheap" together with "premium")
-- A clarity score and a printable one-page scope sheet
-- More languages
+1. Expand the labelled set with independently reviewed requests and report results by project type and category.
+2. Add optional encrypted cloud storage and revocable sharing only after account, key-management, and authorization work is in place.
+3. Add a clear accept/keep action for each conflicting reply and show its effect on the final brief.
 
-## Disclosures
+## Contribution
 
-Required by the hackathon rules.
-
-- **AI assistance:** TODO describe which parts were built with AI assistance (Claude was used for the analysis engine, interface code and styling).
-- **Libraries:** React, Vite, TypeScript, Vitest, used under their open-source licences.
-- **Fonts:** Inter, Playfair Display, Instrument Serif and IBM Plex Mono via Google Fonts (open licences).
-- **Hero image:** TODO photographer name, source site and licence.
-- **Research data:** sample requests and survey results referenced in the Round 1 plan are TODO describe, and anonymised.
-
-## Author
-
-**Balaji P**: team leader and sole member. Planning, research, analysis engine, interface, testing and documentation.
-
-## Licence
-
-TODO choose a licence (for example MIT) and add a `LICENSE` file.
+OpenAI Codex was used as a development and documentation assistant. Team members should review the source history and describe their own contributions accurately. Do not claim participant feedback that was not collected.
