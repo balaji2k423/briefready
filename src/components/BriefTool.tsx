@@ -34,14 +34,31 @@ function validReply(value: unknown): value is ReplyRecord {
   return typeof record.id === "string" && typeof record.text === "string" && record.text.length <= MAX_CHARS && typeof record.createdAt === "string" && Array.isArray(record.items) && record.items.every(validItem) && Array.isArray(record.conflicts) && record.conflicts.every((id) => typeof id === "string");
 }
 
+function validMap(value: unknown, accepts: (entry: unknown) => boolean): value is Record<string, string | boolean | Status> {
+  return !!value && typeof value === "object" && !Array.isArray(value) && Object.values(value).every(accepts);
+}
+
+function validSaved(value: unknown): value is Saved {
+  if (!value || typeof value !== "object") return false;
+  const state = value as Partial<Saved>;
+  return typeof state.request === "string" && state.request.length <= MAX_CHARS &&
+    typeof state.analysed === "string" && state.analysed.length <= MAX_CHARS &&
+    (state.reply === undefined || typeof state.reply === "string" && state.reply.length <= MAX_CHARS) &&
+    (state.appliedReply === undefined || typeof state.appliedReply === "string" && state.appliedReply.length <= MAX_CHARS) &&
+    validMap(state.edits, (entry) => typeof entry === "string") &&
+    validMap(state.overrides, (entry) => entry === "confirmed" || entry === "unclear" || entry === "missing") &&
+    validMap(state.checked, (entry) => typeof entry === "boolean") &&
+    validMap(state.qEdits, (entry) => typeof entry === "string") &&
+    (state.replyHistory === undefined || Array.isArray(state.replyHistory) && state.replyHistory.every(validReply));
+}
+
 function load(): Saved {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return blank;
     const value = JSON.parse(raw);
-    if (!value || typeof value !== "object") return blank;
-    const saved = { ...blank, ...value, replyHistory: Array.isArray(value.replyHistory) ? value.replyHistory : [] };
-    if (typeof saved.request !== "string" || typeof saved.analysed !== "string" || !saved.edits || typeof saved.edits !== "object" || !saved.overrides || typeof saved.overrides !== "object" || !saved.checked || typeof saved.checked !== "object" || !saved.qEdits || typeof saved.qEdits !== "object" || !saved.replyHistory.every(validReply)) return blank;
+    if (!validSaved(value)) return blank;
+    const saved = { ...blank, ...value, replyHistory: value.replyHistory ?? [] };
     return saved;
   } catch { return blank; }
 }
@@ -49,7 +66,7 @@ function load(): Saved {
 function loadProjects(): LocalProject[] {
   try {
     const value = JSON.parse(localStorage.getItem(PROJECTS_KEY) || "[]");
-    return Array.isArray(value) ? value.filter((p) => p && typeof p.id === "string" && typeof p.name === "string" && p.state && typeof p.state.request === "string" && Array.isArray(p.state.replyHistory) && p.state.replyHistory.every(validReply)) : [];
+    return Array.isArray(value) ? value.filter((p) => p && typeof p.id === "string" && p.id.length <= 120 && typeof p.name === "string" && p.name.length <= 80 && typeof p.updatedAt === "string" && validSaved(p.state)) : [];
   } catch { return []; }
 }
 
@@ -186,7 +203,7 @@ export default function BriefTool() {
       try {
         const value = JSON.parse(String(reader.result));
         const state = value?.state;
-        if (value?.format !== "briefready-project" || value.version !== 1 || !state || typeof state.request !== "string" || state.request.length > MAX_CHARS || typeof state.analysed !== "string" || state.analysed.length > MAX_CHARS || typeof state.reply !== "string" || state.reply.length > MAX_CHARS || !Array.isArray(state.replyHistory) || !state.replyHistory.every(validReply) || !state.edits || typeof state.edits !== "object" || !state.overrides || typeof state.overrides !== "object" || !state.checked || typeof state.checked !== "object" || !state.qEdits || typeof state.qEdits !== "object") throw new Error("invalid");
+        if (value?.format !== "briefready-project" || value.version !== 1 || !validSaved(state)) throw new Error("invalid");
         setActiveProjectId(""); setS({ ...blank, ...state }); setExtra([]); setTab("evidence"); setNotice("Project imported. Review it before using or sharing it.");
       } catch { setNotice("That file is not a supported BriefReady project."); }
     };
