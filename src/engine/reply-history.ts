@@ -1,6 +1,6 @@
 import { applyReply, type Analysis, type Item } from "./analyse";
 
-export type ReplyHistoryEntry = { id: string; text: string; createdAt: string; items: Item[]; conflicts: string[] };
+export type ReplyHistoryEntry = { id: string; text: string; createdAt: string; items: Item[]; conflicts: string[]; resolutions?: Record<string, "accept" | "keep"> };
 
 export function replyEvidence(analysis: Analysis, text: string): Item[] {
   const unanswered = {
@@ -12,8 +12,14 @@ export function replyEvidence(analysis: Analysis, text: string): Item[] {
 
 export function applyReplyHistory(analysis: Analysis, history: ReplyHistoryEntry[]): Item[] {
   return history.reduce((items, entry) => {
-    const updated = applyReply({ ...analysis, items }, entry.text);
-    return items.map((item) => entry.conflicts.includes(item.id) ? item : updated.find((candidate) => candidate.id === item.id) ?? item);
+    const resetForAcceptedConflicts = items.map((item) => {
+      if (!entry.conflicts.includes(item.id) || entry.resolutions?.[item.id] !== "accept") return item;
+      return { ...item, status: "missing" as const, quote: "", start: -1, end: -1, source: "request" as const };
+    });
+    const updated = applyReply({ ...analysis, items: resetForAcceptedConflicts }, entry.text);
+    return items.map((item) => entry.conflicts.includes(item.id) && entry.resolutions?.[item.id] !== "accept"
+      ? item
+      : updated.find((candidate) => candidate.id === item.id) ?? item);
   }, analysis.items);
 }
 

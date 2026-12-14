@@ -29,7 +29,7 @@ The rule-based workflow works without service credentials. Optional AI helpers a
 1. Paste a client message or choose an example; analyse and inspect each source-backed result.
 2. Adjust the project type when needed, then edit the brief, checklist, and client questions.
 3. Save named projects in this browser, or export a portable project JSON file to transfer it to another device.
-4. Add replies one at a time. Earlier replies and exact quotes remain in the history; changed values are flagged for review.
+4. Add replies one at a time. Earlier replies and exact quotes remain in the history; for changed values, choose whether to use the newer answer or keep the earlier one.
 5. Copy or download the brief, or choose an optional AI/email action after reviewing the content.
 
 ## Round 3 improvements
@@ -37,7 +37,7 @@ The rule-based workflow works without service credentials. Optional AI helpers a
 The three Round 2 commitments are addressed in the build:
 
 1. **Saved, shareable briefs:** named projects are stored in the current browser. Export/import moves the full draft and history between devices. The file is readable JSON and can be shared with selected recipients.
-2. **Multi-reply history:** each reply is retained with its source evidence and timestamp. A later answer that changes a value is flagged. BriefReady keeps the earlier settled value until a person decides how to edit the draft.
+2. **Multi-reply history:** each reply is retained with its source evidence and timestamp. A later answer that changes a value is flagged, and the user can explicitly accept it or keep the earlier value. The selected value is reflected in the draft and saved with the project.
 3. **Stronger extraction and measurable checks:** the rules now capture negative feature requirements as written, full acceptance conditions, report deliverables, writing asset ownership, and combined Android/iOS wording. Two labelled regression sets report precision and recall below.
 
 ## Evaluation
@@ -63,13 +63,13 @@ These small, hand-written development examples are not an independent test set a
 
 ## Improvements since Round 2
 
-The original source highlighting, project-specific checklists, and client reply update remain. The Round 3 changes add named local saves and portable files, ordered reply evidence with conflict flags, broader pattern coverage, and measurable evaluation output. The shareable project is a file, not cloud sync or an access-controlled link.
+The original source highlighting, project-specific checklists, and client reply update remain. The Round 3 changes add named local saves and portable files, ordered reply evidence with conflict flags and a human decision for changed values, broader pattern coverage, and measurable evaluation output. The shareable project is a file, not cloud sync or an access-controlled link.
 
 ## Roadmap
 
 1. Expand the labelled set with independently reviewed requests and report results by project type and category.
 2. Add optional encrypted cloud storage and revocable sharing only after account, key-management, and authorization work is in place.
-3. Add a clear accept/keep action for each conflicting reply and show its effect on the final brief.
+3. Add client approvals with a review portal, approval checkpoints and an auditable record of agreed scope.
 
 ## Contribution
 

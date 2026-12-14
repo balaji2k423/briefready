@@ -31,7 +31,8 @@ function validItem(value: unknown): value is Item {
 function validReply(value: unknown): value is ReplyRecord {
   if (!value || typeof value !== "object") return false;
   const record = value as Partial<ReplyRecord>;
-  return typeof record.id === "string" && typeof record.text === "string" && record.text.length <= MAX_CHARS && typeof record.createdAt === "string" && Array.isArray(record.items) && record.items.every(validItem) && Array.isArray(record.conflicts) && record.conflicts.every((id) => typeof id === "string");
+  const resolutionsValid = record.resolutions === undefined || validMap(record.resolutions, (entry) => entry === "accept" || entry === "keep");
+  return typeof record.id === "string" && typeof record.text === "string" && record.text.length <= MAX_CHARS && typeof record.createdAt === "string" && Array.isArray(record.items) && record.items.every(validItem) && Array.isArray(record.conflicts) && record.conflicts.every((id) => typeof id === "string") && resolutionsValid;
 }
 
 function validMap(value: unknown, accepts: (entry: unknown) => boolean): value is Record<string, string | boolean | Status> {
@@ -164,11 +165,18 @@ export default function BriefTool() {
     if (s.replyHistory.some((record) => record.text === text)) { setNotice("This reply is already in the history."); return; }
     const answerItems = replyEvidence(analysis, text);
     const conflicts = findReplyConflicts(s.replyHistory, answerItems);
-    const record: ReplyRecord = { id: `reply-${Date.now()}`, text, createdAt: new Date().toISOString(), items: answerItems, conflicts };
+    const record: ReplyRecord = { id: `reply-${Date.now()}`, text, createdAt: new Date().toISOString(), items: answerItems, conflicts, resolutions: {} };
     const before = items.filter((i) => i.status === "confirmed").length;
     const after = applyReply({ ...analysis, items }, text).filter((i) => i.status === "confirmed").length;
     patch({ appliedReply: text, replyHistory: [...s.replyHistory, record] });
     setNotice(conflicts.length ? `Reply saved. ${conflicts.length} changed detail(s) need your review.` : after > before ? `${after - before} point(s) settled by the reply.` : "Reply saved in the clarification history.");
+  }
+
+  function resolveReplyConflict(replyId: string, itemId: string, decision: "accept" | "keep") {
+    patch({ replyHistory: s.replyHistory.map((record) => record.id === replyId
+      ? { ...record, resolutions: { ...record.resolutions, [itemId]: decision } }
+      : record) });
+    setNotice(decision === "accept" ? "Updated answer used in the brief." : "Earlier answer kept in the brief.");
   }
 
   function saveProject() {
@@ -416,7 +424,19 @@ export default function BriefTool() {
                     <label className="sr-only" htmlFor="reply-text">Client reply</label>
                     <textarea id="reply-text" rows={4} maxLength={MAX_CHARS} value={s.reply} onChange={(e) => patch({ reply: e.target.value })} placeholder="e.g. 5 pages, we'll send the logo, live by 15 March." />
                     <button type="button" className="primary-action" onClick={applyClientReply}>Update from reply →</button>
-                    {s.replyHistory.length > 0 && <div className="reply-history"><h4>Clarification history · {s.replyHistory.length}</h4>{s.replyHistory.map((record, index) => <article key={record.id}><div className="reply-history-title"><strong>Reply {index + 1}</strong><time dateTime={record.createdAt}>{new Date(record.createdAt).toLocaleDateString()}</time></div><p>{record.text}</p>{record.items.map((item) => <small key={item.id}>{item.label}: “{item.quote}”</small>)}{record.conflicts.map((id) => { const item = record.items.find((entry) => entry.id === id); return <p className="reply-conflict" key={id}>Review change to {item?.label ?? id}: this reply differs from an earlier answer. The earlier value remains in the draft until you decide what to keep.</p>; })}</article>)}</div>}
+                    {s.replyHistory.length > 0 && <div className="reply-history"><h4>Clarification history · {s.replyHistory.length}</h4>{s.replyHistory.map((record, index) => <article key={record.id}><div className="reply-history-title"><strong>Reply {index + 1}</strong><time dateTime={record.createdAt}>{new Date(record.createdAt).toLocaleDateString()}</time></div><p>{record.text}</p>{record.items.map((item) => <small key={item.id}>{item.label}: “{item.quote}”</small>)}{record.conflicts.map((id) => {
+                      const item = record.items.find((entry) => entry.id === id);
+                      const prior = applyReplyHistory(analysis!, s.replyHistory.slice(0, index)).find((entry) => entry.id === id);
+                      const choice = record.resolutions?.[id];
+                      return <div className="reply-conflict" key={id}>
+                        <p><strong>{item?.label ?? id} changed</strong>{prior?.quote ? <>: “{prior.quote}” → “{item?.quote}”</> : null}</p>
+                        <div className="conflict-actions">
+                          <button type="button" aria-pressed={choice === "accept"} onClick={() => resolveReplyConflict(record.id, id, "accept")}>Use this answer</button>
+                          <button type="button" aria-pressed={choice === "keep"} onClick={() => resolveReplyConflict(record.id, id, "keep")}>Keep earlier answer</button>
+                        </div>
+                        <small role="status">{choice === "accept" ? "This answer is used in the brief." : choice === "keep" ? "The earlier answer is kept in the brief." : "Earlier answer retained until you choose."}</small>
+                      </div>;
+                    })}</article>)}</div>}
                   </div>
                 </>
               )}

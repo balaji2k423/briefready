@@ -23,6 +23,10 @@ describe("multi-reply clarification history", () => {
     expect(findReplyConflicts(history, later)).toContain("pages");
     history.push({ id: "two", text: "Actually, we need six pages.", createdAt: "2026-12-13T00:01:00Z", items: later, conflicts: ["pages"] });
     expect(applyReplyHistory(analysis, history).find((item) => item.id === "pages")?.quote).toBe("five pages");
+    history[1].resolutions = { pages: "accept" };
+    expect(applyReplyHistory(analysis, history).find((item) => item.id === "pages")?.quote).toBe("six pages");
+    history[1].resolutions = { pages: "keep" };
+    expect(applyReplyHistory(analysis, history).find((item) => item.id === "pages")?.quote).toBe("five pages");
   });
 
   it("captures a negative feature as the actual requirement, not its opposite", () => {
