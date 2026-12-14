@@ -1,5 +1,5 @@
-// Vercel serverless function. Key stays on the server: set GEMINI_API_KEY (free from aistudio.google.com/apikey) in Vercel env vars.
-const MODELS = [process.env.GEMINI_MODEL, "gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-flash"].filter(Boolean) as string[];
+const GEMINI_MODELS = [process.env.GEMINI_MODEL, "gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-flash"].filter(Boolean) as string[];
+const TIMEOUT_MS = 7_500;
 
 // Best-effort abuse guard (in memory, per server instance). Stops casual credit draining.
 const hits = new Map<string, number[]>();
@@ -18,26 +18,59 @@ function limited(req: any, perMin: number, daily: number): string | null {
 
 
 async function callAi(system: string, user: string): Promise<any> {
-  let last = "AI request failed";
-  for (const model of MODELS) {
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY ?? "" },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: system }] },
-        contents: [{ role: "user", parts: [{ text: user }] }],
-        generationConfig: { responseMimeType: "application/json", maxOutputTokens: 1500, temperature: 0.2 },
-      }),
-    });
-    if (r.ok) {
-      const d = await r.json();
-      const raw: string = d.candidates?.[0]?.content?.parts?.[0]?.text ?? "{}";
-      return JSON.parse(raw.replace(/```json|```/g, "").trim());
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  try {
+    if (process.env.GROQ_API_KEY) {
+      const model = process.env.GROQ_MODEL || "openai/gpt-oss-20b";
+      const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${process.env.GROQ_API_KEY}` },
+        body: JSON.stringify({
+          model,
+          messages: [{ role: "system", content: system }, { role: "user", content: user }],
+          response_format: { type: "json_object" },
+          reasoning_effort: "low",
+          reasoning_format: "hidden",
+          max_completion_tokens: 1200,
+          temperature: 0.2,
+        }),
+        signal: controller.signal,
+      });
+      if (!r.ok) throw new Error(`Groq AI service returned ${r.status}: ${(await r.text()).slice(0, 200)}`);
+      const data = await r.json();
+      const raw: string = data.choices?.[0]?.message?.content ?? "{}";
+      return JSON.parse(raw);
     }
-    last = `AI service returned ${r.status} (${model}): ${(await r.text()).slice(0, 200)}`;
-    if (r.status !== 404) break; // only try the next model when this one does not exist
+
+    if (!process.env.GEMINI_API_KEY) throw new Error("AI is not configured. Add GROQ_API_KEY in Vercel.");
+    let last = "AI request failed";
+    for (const model of GEMINI_MODELS) {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: system }] },
+          contents: [{ role: "user", parts: [{ text: user }] }],
+          generationConfig: { responseMimeType: "application/json", maxOutputTokens: 1200, temperature: 0.2 },
+        }),
+        signal: controller.signal,
+      });
+      if (r.ok) {
+        const data = await r.json();
+        const raw: string = data.candidates?.[0]?.content?.parts?.[0]?.text ?? "{}";
+        return JSON.parse(raw.replace(/```json|```/g, "").trim());
+      }
+      last = `AI service returned ${r.status} (${model}): ${(await r.text()).slice(0, 200)}`;
+      if (r.status !== 404) break;
+    }
+    throw new Error(last);
+  } catch (error) {
+    if (controller.signal.aborted) throw new Error("AI request timed out. Please try again.");
+    throw error;
+  } finally {
+    clearTimeout(timer);
   }
-  throw new Error(last);
 }
 
 const GAPS = `You review a client's project request for a freelancer.
@@ -59,7 +92,7 @@ export default async function handler(req: any, res: any) {
   if (req.method !== "POST") return res.status(405).json({ error: "POST only" });
   const lim = limited(req, 6, 300);
   if (lim) return res.status(429).json({ error: lim });
-  if (!process.env.GEMINI_API_KEY) return res.status(500).json({ error: "AI is not configured" });
+  if (!process.env.GROQ_API_KEY && !process.env.GEMINI_API_KEY) return res.status(500).json({ error: "AI is not configured. Add GROQ_API_KEY in Vercel." });
   try {
     const { mode, text, known, questions, sender } = req.body ?? {};
     if (mode === "gaps") {
@@ -80,3 +113,4 @@ export default async function handler(req: any, res: any) {
     return res.status(502).json({ error: e.message ?? "AI failed" });
   }
 }
+

@@ -6,10 +6,19 @@ import ScopeSheet from "./ScopeSheet";
 import TranslatePanel from "./TranslatePanel";
 
 async function post(url: string, body: unknown) {
-  const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(d.error || `Request failed (${r.status})`);
-  return d;
+  const controller = url === "/api/ai" ? new AbortController() : undefined;
+  const timer = controller ? setTimeout(() => controller.abort(), 9_000) : undefined;
+  try {
+    const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: controller?.signal });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || `Request failed (${r.status})`);
+    return d;
+  } catch (error) {
+    if (controller?.signal.aborted) throw new Error("AI request timed out. Please try again.");
+    throw error;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 type Props = { analysis: Analysis; items: Item[]; questions: string[]; edits?: Record<string, string>; onAddQuestion?: (q: string) => void; onUseText?: (t: string) => void };
@@ -97,3 +106,4 @@ export default function AiPanel({ analysis, items, questions, edits, onAddQuesti
   );
 }
 const inp: React.CSSProperties = { width: "100%", padding: 10, border: "1px solid #d4a93733", borderRadius: 10, background: "#03170f", color: "#f4eed8", font: "400 14px Inter,sans-serif" };
+

@@ -22,7 +22,7 @@ npm test
 npm run eval
 ```
 
-The rule-based workflow works without service credentials. Optional AI helpers need `GEMINI_API_KEY`. Gmail sending needs `GMAIL_USER` and a Google app password in `GMAIL_APP_PASSWORD`, both configured as server-side Vercel environment variables. Never commit those secrets. `GEMINI_MODEL` can optionally select a Gemini model.
+The rule-based workflow works without service credentials. Optional AI helpers prefer Groq's `openai/gpt-oss-20b` when `GROQ_API_KEY` is set in Vercel. `GROQ_MODEL` can optionally select another Groq model. Gemini remains a fallback when no Groq key is configured; set `GEMINI_API_KEY` and optionally `GEMINI_MODEL`. Keep all keys server-side and never commit them. AI requests time out after 7.5 seconds.
 
 Gmail sending uses Nodemailer over TLS on `smtp.gmail.com:465`. Google requires 2-Step Verification to create an app password. Create one at [Google Account App Passwords](https://myaccount.google.com/apppasswords), then add `GMAIL_USER` and `GMAIL_APP_PASSWORD` to Vercel and redeploy. Keep the app password server-side; never place it in browser code or Git. An SMTP authentication error is returned without exposing the password.
 
@@ -69,7 +69,7 @@ These small, hand-written development examples are not an independent test set a
 - **Rule engine:** deterministic TypeScript patterns in `src/engine/analyse.ts`; no AI model is used for the main analysis.
 - **Evidence:** each extraction includes its source, exact text, and character offsets. Missing points have no invented quote.
 - **Reply history:** `src/engine/reply-history.ts` applies replies in order and flags changes without silently replacing earlier decisions.
-- **Optional AI:** Vercel serverless functions call Gemini for additional gap suggestions, email drafting, and translation. Findings are checked against source text before display.
+- **Optional AI:** Vercel serverless functions call Groq's GPT-OSS 20B for additional gap suggestions, email drafting, and translation when `GROQ_API_KEY` is configured. Gemini is the fallback when no Groq key is present. Findings are checked against source text before display, and requests have a bounded timeout.
 - **Optional email:** the Vercel serverless function uses Nodemailer and Gmail SMTP. It sends only after the user presses Send and confirms the recipient; Gmail credentials stay server-side.
 - **Storage:** localStorage holds the working draft and named saves. Optional cloud shares and the client reply inbox use a Vercel serverless API and Supabase Postgres tables. There are no user accounts or collaborative editing.
 - **Portable sharing:** exported project JSON includes client text, edits, checklists, questions, and replies. It is not encrypted, password-protected, or revocable. Optional cloud links are revocable and expire after seven days. Anyone holding the link can view the shared copy and submit a reply, but cannot edit the brief. Cloud links require the operator's Supabase and Vercel setup above.
