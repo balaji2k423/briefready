@@ -16,9 +16,11 @@ type Saved = {
 };
 type ReplyRecord = ReplyHistoryEntry;
 type LocalProject = { id: string; name: string; updatedAt: string; state: Saved };
+type ShareLink = { id: string; url: string; ownerToken: string; expiresAt: string };
 
 const KEY = "briefready:v1";
 const PROJECTS_KEY = "briefready:projects:v1";
+const SHARES_KEY = "briefready:shares:v1";
 const blank: Saved = { request: "", analysed: "", reply: "", appliedReply: "", edits: {}, overrides: {}, checked: {}, qEdits: {}, replyHistory: [] };
 const symbols: Record<Status, string> = { confirmed: "✓", unclear: "?", missing: "—" };
 
@@ -71,6 +73,13 @@ function loadProjects(): LocalProject[] {
   } catch { return []; }
 }
 
+function loadShareLinks(): ShareLink[] {
+  try {
+    const value = JSON.parse(localStorage.getItem(SHARES_KEY) || "[]");
+    return Array.isArray(value) ? value.filter((entry) => entry && typeof entry.id === "string" && typeof entry.url === "string" && typeof entry.ownerToken === "string" && typeof entry.expiresAt === "string") : [];
+  } catch { return []; }
+}
+
 /** Splits the original text into plain-text pieces, marking quoted phrases. */
 function segments(text: string, items: Item[]) {
   const marks = items.filter((i) => i.source === "request" && i.quote).sort((a, b) => a.start - b.start);
@@ -101,6 +110,10 @@ export default function BriefTool() {
   const [extra, setExtra] = useState<string[]>([]); // AI-suggested questions the user chose to add
   const [projects, setProjects] = useState<LocalProject[]>(loadProjects);
   const [activeProjectId, setActiveProjectId] = useState("");
+  const [shareLinks, setShareLinks] = useState<ShareLink[]>(loadShareLinks);
+  const [shareReady, setShareReady] = useState(false);
+  const [sharingOpen, setSharingOpen] = useState(false);
+  const [shareBusy, setShareBusy] = useState(false);
   const patch = (p: Partial<Saved>) => setS((c) => ({ ...c, ...p }));
 
   useEffect(() => {
@@ -109,6 +122,14 @@ export default function BriefTool() {
   useEffect(() => {
     try { localStorage.setItem(PROJECTS_KEY, JSON.stringify(projects)); } catch { setNotice("Browser storage is full. Export a project file before continuing."); }
   }, [projects]);
+  useEffect(() => {
+    try { localStorage.setItem(SHARES_KEY, JSON.stringify(shareLinks)); } catch { setNotice("Could not save share-link controls in this browser."); }
+  }, [shareLinks]);
+  useEffect(() => {
+    let current = true;
+    fetch("/api/project-share?health=1").then((response) => response.json()).then((value) => { if (current) setShareReady(value.configured === true); }).catch(() => { if (current) setShareReady(false); });
+    return () => { current = false; };
+  }, []);
   useEffect(() => {
     if (!activeProjectId) return;
     setProjects((current) => current.map((project) => project.id === activeProjectId ? { ...project, state: s, updatedAt: new Date().toISOString() } : project));
@@ -177,6 +198,31 @@ export default function BriefTool() {
       ? { ...record, resolutions: { ...record.resolutions, [itemId]: decision } }
       : record) });
     setNotice(decision === "accept" ? "Updated answer used in the brief." : "Earlier answer kept in the brief.");
+  }
+
+  async function createShareLink() {
+    if (!analysis) return;
+    setShareBusy(true);
+    try {
+      const response = await fetch("/api/project-share", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "create", project: s }) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error === "sharing_unavailable" ? "The cloud share service is not configured yet." : "Could not create a share link. Please try again.");
+      const url = `${window.location.origin}${window.location.pathname}?share=${encodeURIComponent(result.id)}#token=${encodeURIComponent(result.shareToken)}`;
+      setShareLinks((current) => [{ id: result.id, url, ownerToken: result.ownerToken, expiresAt: result.expiresAt }, ...current]);
+      setNotice("Read-only share link created. It expires in 7 days.");
+    } catch (error) { setNotice(error instanceof Error ? error.message : "Could not create a share link."); }
+    finally { setShareBusy(false); }
+  }
+
+  async function revokeShareLink(link: ShareLink) {
+    setShareBusy(true);
+    try {
+      const response = await fetch("/api/project-share", { method: "POST", headers: { "content-type": "application/json", Authorization: `Bearer ${link.ownerToken}` }, body: JSON.stringify({ action: "revoke", id: link.id }) });
+      if (!response.ok) throw new Error("Could not revoke this link. Please try again.");
+      setShareLinks((current) => current.filter((entry) => entry.id !== link.id));
+      setNotice("Share link revoked.");
+    } catch (error) { setNotice(error instanceof Error ? error.message : "Could not revoke this link."); }
+    finally { setShareBusy(false); }
   }
 
   function saveProject() {
@@ -250,6 +296,7 @@ export default function BriefTool() {
                 <option value="">Open a saved project…</option>
                 {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
               </select>
+              <button type="button" className="outline-action" onClick={() => setSharingOpen(true)} disabled={!analysis}>Share read-only link</button>
               <button type="button" className="outline-action" onClick={saveProject} disabled={!analysis}>Save project</button>
               <button type="button" className="outline-action" onClick={exportProject} disabled={!analysis}>Export project file</button>
               <label className="outline-action file-action" htmlFor="project-file">Import project file</label>
@@ -455,6 +502,21 @@ export default function BriefTool() {
       </div>
 
       <footer className="tool-footer"><strong>BriefReady</strong><span>Clarity before commitment.</span><span>Rule-based engine in your browser · Text is sent out only if you press an AI or Send button</span></footer>
+      {sharingOpen && <div className="share-backdrop">
+        <section className="share-dialog" role="dialog" aria-modal="true" aria-labelledby="share-title">
+          <button type="button" className="share-close" onClick={() => setSharingOpen(false)} aria-label="Close sharing dialog">×</button>
+          <p className="tool-kicker">PRIVATE PROJECT LINK</p>
+          <h2 id="share-title">Share a read-only brief</h2>
+          <p>This uploads the current request, brief edits and client replies to BriefReady storage. Anyone with the link can view them for 7 days. You can revoke the link from this browser.</p>
+          {!shareReady && <p className="share-service-status" role="status">Cloud sharing needs a connected database before it can be used.</p>}
+          <button type="button" className="primary-action" onClick={createShareLink} disabled={!shareReady || shareBusy || !analysis}>{shareBusy ? "Working…" : "Upload and create 7-day link"}</button>
+          {shareLinks.length > 0 && <div className="share-link-list"><h3>Your active links</h3>{shareLinks.map((link) => <article key={link.id}>
+            <input aria-label="Read-only share link" readOnly value={link.url} onFocus={(event) => event.currentTarget.select()} />
+            <small>Expires {new Date(link.expiresAt).toLocaleString()}</small>
+            <div><button type="button" className="outline-action" onClick={() => void copy(link.url, "Share link copied.")}>Copy link</button><button type="button" className="text-action" onClick={() => void revokeShareLink(link)} disabled={shareBusy}>Revoke</button></div>
+          </article>)}</div>}
+        </section>
+      </div>}
       {notice && <div className="tool-toast" role="status"><span>{notice}</span><button type="button" onClick={() => setNotice("")} aria-label="Dismiss notice">×</button></div>}
     </main>
   );

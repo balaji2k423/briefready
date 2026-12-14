@@ -24,6 +24,18 @@ npm run eval
 
 The rule-based workflow works without service credentials. Optional AI helpers and email sending need `GEMINI_API_KEY`, `RESEND_API_KEY`, and `FROM_EMAIL` in the Vercel environment. Never commit those secrets. `GEMINI_MODEL` can optionally select a Gemini model.
 
+### Enable cloud share links
+
+Cloud sharing requires a Supabase project and two **server-side** Vercel environment variables. It remains unavailable until the database migration and variables are configured; local saves and JSON export continue to work without them.
+
+1. Create a Supabase project and apply [`supabase/migrations/20261214000000_brief_shares.sql`](supabase/migrations/20261214000000_brief_shares.sql) in its SQL editor.
+2. In Vercel, add `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` to the project environment. Mark the service-role key as sensitive. Never put it in browser code, `.env.example`, or Git.
+3. Redeploy. The app checks the database before enabling sharing. Confirm `GET /api/project-share?health=1` returns `{"configured":true}`.
+
+Creating a share link uploads the current request, brief edits, checklist state, questions, and reply history after the owner explicitly confirms. Anyone with the link can read that copy for seven days. The random view token is kept in the URL fragment, so it is not sent in the initial page request. The creator's browser stores a separate owner token to revoke the link. Revocation is immediate on the next API request. The server stores only SHA-256 hashes of both tokens. Expired and revoked records are inaccessible; operators should periodically purge old rows from `public.brief_shares`.
+
+The Supabase service-role key bypasses row-level security and must stay only in Vercel server environment settings. This share system is link-based access, not user accounts, per-person permissions, encryption at rest managed by this app, or a substitute for consent to share sensitive client data.
+
 ## Main journey
 
 1. Paste a client message or choose an example; analyse and inspect each source-backed result.
@@ -57,18 +69,18 @@ These small, hand-written development examples are not an independent test set a
 - **Reply history:** `src/engine/reply-history.ts` applies replies in order and flags changes without silently replacing earlier decisions.
 - **Optional AI:** Vercel serverless functions call Gemini for additional gap suggestions, email drafting, and translation. Findings are checked against source text before display.
 - **Optional email:** the Resend function sends only after the user presses Send and confirms the recipient.
-- **Storage:** localStorage holds the working draft and named saves. No project database, login, or hosted collaboration is included.
-- **Portable sharing:** exported project JSON includes client text, edits, checklists, questions, and replies. It is not encrypted, password-protected, or revocable. Treat it as client data and share it only with intended recipients.
+- **Storage:** localStorage holds the working draft and named saves. Optional cloud shares use a Vercel serverless API and a Supabase Postgres table. There are no user accounts or collaborative editing.
+- **Portable sharing:** exported project JSON includes client text, edits, checklists, questions, and replies. It is not encrypted, password-protected, or revocable. Optional cloud links are revocable and expire after seven days, but anyone holding the link can view the shared copy. Cloud links require the operator's Supabase and Vercel setup above.
 - **Limits:** English-focused rules can miss unusual wording, one result per category may not capture every repeated feature, and a contradiction needs human judgement. Each request and reply is capped at 10,000 characters.
 
 ## Improvements since Round 2
 
-The original source highlighting, project-specific checklists, and client reply update remain. The Round 3 changes add named local saves and portable files, ordered reply evidence with conflict flags and a human decision for changed values, broader pattern coverage, and measurable evaluation output. The shareable project is a file, not cloud sync or an access-controlled link.
+The original source highlighting, project-specific checklists, and client reply update remain. Round 3 adds named local saves and portable files, ordered reply evidence with conflict flags and a human decision for changed values, broader pattern coverage, measurable evaluation output, and optional revocable seven-day cloud share links. Cloud link storage requires the operator configuration above and is not enabled by default.
 
 ## Roadmap
 
 1. Expand the labelled set with independently reviewed requests and report results by project type and category.
-2. Add optional encrypted cloud storage and revocable sharing only after account, key-management, and authorization work is in place.
+2. Add authenticated team workspaces with per-user access, encrypted data handling and a managed retention policy.
 3. Add client approvals with a review portal, approval checkpoints and an auditable record of agreed scope.
 
 ## Contribution
