@@ -23,7 +23,10 @@ export default function AccountGate({ client, configured }: Props) {
       if (result.error) throw result.error;
       if (mode === "signup" && !result.data.session) setMessage("Check your email to confirm your account, then sign in here.");
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not authenticate. Please try again.");
+      const networkFailure = error instanceof TypeError || error instanceof Error && error.message.toLowerCase() === "failed to fetch";
+      setMessage(networkFailure
+        ? "BriefReady could not reach the account service. Check your connection or network-blocking extensions, then try again."
+        : error instanceof Error ? error.message : "Could not authenticate. Please try again.");
     } finally {
       setBusy(false);
     }
