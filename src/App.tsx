@@ -1,26 +1,12 @@
-import { useEffect, useState } from "react";
+YªçŠx-®éÜj×¢ëiºÚ+Š§j[h‘éÜ¢éíë¢Ö¥¢ëiºÙbë5import { useEffect, useState } from "react";
+import type { User } from "@supabase/supabase-js";
 import Hero from "./components/Hero";
 
-import BriefTool from "./components/BriefTool";
-import ClientReply from "./components/ClientReply";
-import SharedProject from "./components/SharedProject";
-
-export default function App() {
-  const [hash, setHash] = useState(window.location.hash);
-  useEffect(() => {
-    const f = () => setHash(window.location.hash);
-    window.addEventListener("hashchange", f);
-    return () => window.removeEventListener("hashchange", f);
-  }, []);
-  if (hash.startsWith("#reply=")) return <ClientReply />;
-  const sharedId = new URLSearchParams(window.location.search).get("share");
-  if (sharedId && hash.startsWith("#token=")) return <SharedProject id={sharedId} token={hash.slice(7)} />;
-  return (
-    <>
+import Brieç-¢G§²ÚîÆ­yİ
       <a className="skip-link" href="#tool">Skip to workspace</a>
       <Hero />
       
-      <BriefTool />
+      <BriefTool userId={user.id} />
     </>
   );
 }

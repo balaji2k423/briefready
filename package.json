@@ -1,29 +1,11 @@
-{
+YªçŠx-®éÜj×¢ëiºÚ+Š§j[h‘éÜ¢éíßN¢Ö¥¢ëiºÙbë5{
   "name": "briefready",
   "private": true,
   "version": "0.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
-    "preview": "vite preview",
-    "test": "vitest run",
-    "eval": "vitest run src/engine/eval.test.ts --reporter=verbose"
-  },
-  "dependencies": {
-    "nodemailer": "10.6.7",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1"
-  },
-  "devDependencies": {
-    "@tailwindcss/vite": "^4.3.5",
-    "@types/node": "^26.6.6",
-    "@types/react": "^19.3.0",
-    "@types/react-dom": "^19.3.0",
-    "@vitejs/devtools": "^0.8.3",
-    "@vitejs/devtools-rolldown": "^0.8.3",
-    "@vitejs/devtools-vite": "^0.8.3",
-    "@vitejs/plugin-react": "^6.3.0",
+    "build": "tsc -b &ÛN-¢G§²ÚîÆ­yŞ3.0",
     "oxlint": "^1.94.0",
     "tailwindcss": "^4.3.5",
     "typescript": "~7.0.2",
@@ -31,4 +13,3 @@
     "vitest": "^5.1.2"
   }
 }
-
