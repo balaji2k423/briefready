@@ -41,10 +41,30 @@ export default function AccountGate({ client, configured }: Props) {
 
   return (
     <main className="account-page">
-      <section className="account-card">
+      <section className="account-story" aria-label="About BriefReady">
         <a className="account-brand" href="/">Brief<span>Ready</span></a>
-        <p className="tool-kicker">PRIVATE WORKSPACE</p>
-        <h1>{mode === "signin" ? "Welcome back." : "Create your workspace."}</h1>
+        <div className="account-eyebrow"><span className="account-pulse" /> Scope clarity, from the first message</div>
+        <h1>Turn a request into a <em>clear brief.</em></h1>
+        <p className="account-story-copy">Bring the details into focus. Keep every decision tied to what your client actually said.</p>
+        <div className="account-preview" aria-hidden="true">
+          <div className="account-preview-head"><span>BRIEF FLOW / 01</span><span className="account-live"><i /> READY</span></div>
+          <div className="account-request">
+            <span className="account-step">01</span>
+            <div><small>CLIENT MESSAGE</small><strong>“Build a modern website…”</strong></div>
+            <span className="account-arrow">↘</span>
+          </div>
+          <div className="account-connector"><span /></div>
+          <div className="account-outcomes">
+            <div className="account-outcome account-outcome-clear"><span>✓</span><div><small>CONFIRMED</small><strong>Clear details</strong></div></div>
+            <div className="account-outcome account-outcome-review"><span>~</span><div><small>NEEDS A LOOK</small><strong>Open questions</strong></div></div>
+          </div>
+          <div className="account-preview-foot"><span>Exact words. Better decisions.</span><span>02 / 03</span></div>
+        </div>
+        <p className="account-story-note">A clearer start for every project.</p>
+      </section>
+      <section className="account-card">
+        <div className="account-card-top"><p className="tool-kicker">PRIVATE WORKSPACE</p><span className="account-card-mark">BR</span></div>
+        <h2>{mode === "signin" ? "Welcome back." : "Create your workspace."}</h2>
         <p className="account-copy">Create a private workspace, or use the shared judge account to explore BriefReady.</p>
         {!configured ? <p className="account-alert" role="alert">Account sign-in is not configured yet. Add the Supabase URL and publishable key to the Vercel project environment.</p> : (
           <form onSubmit={submit}>
@@ -69,7 +89,7 @@ export default function AccountGate({ client, configured }: Props) {
           </form>
         )}
       </section>
-      <p className="account-foot">A clear brief is a better beginning.</p>
+      <p className="account-foot">Secure sign-in <span /> Your work stays in your account</p>
     </main>
   );
 }
