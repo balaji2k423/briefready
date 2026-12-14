@@ -17,6 +17,9 @@ type SharedState = {
 export default function SharedProject({ id, token }: { id: string; token: string }) {
   const [shared, setShared] = useState<{ project: SharedState; expiresAt: string } | null>(null);
   const [unavailable, setUnavailable] = useState(false);
+  const [reply, setReply] = useState("");
+  const [replyState, setReplyState] = useState("");
+  const [replyBusy, setReplyBusy] = useState(false);
   useEffect(() => {
     let current = true;
     fetch(`/api/project-share?id=${encodeURIComponent(id)}`, { headers: { Authorization: `Bearer ${token}` } })
@@ -28,6 +31,28 @@ export default function SharedProject({ id, token }: { id: string; token: string
       .catch(() => { if (current) setUnavailable(true); });
     return () => { current = false; };
   }, [id, token]);
+
+  async function sendReply() {
+    const text = reply.trim();
+    if (!text || replyBusy) return;
+    setReplyBusy(true);
+    setReplyState("");
+    try {
+      const response = await fetch("/api/project-share", {
+        method: "POST",
+        headers: { "content-type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ action: "reply", id, text }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error("This share link is unavailable. Ask the project owner for a new one.");
+      setReply("");
+      setReplyState(result.duplicate ? "This same reply was already received." : "Reply sent to the project owner.");
+    } catch (error) {
+      setReplyState(error instanceof Error ? error.message : "Could not send your reply. Try again.");
+    } finally {
+      setReplyBusy(false);
+    }
+  }
 
   if (!shared) return <main className="tool-shell"><div className="tool-inner"><p className="tool-kicker">BriefReady · read-only share</p><h1>{unavailable ? "This share link is unavailable." : "Opening shared brief…"}</h1><p>{unavailable ? "It may have expired, been revoked, or need its sharing service configured." : "Loading the shared project."}</p></div></main>;
 
@@ -53,7 +78,13 @@ export default function SharedProject({ id, token }: { id: string; token: string
       <h2>Questions for the client</h2>
       {doc.questions.length ? doc.questions.map((question, index) => <p key={index}>{index + 1}. {question}</p>) : <p>All listed points are settled.</p>}
       <details><summary>Original client request</summary><pre>{source.request}</pre></details>
+      <h2>Reply to the project owner</h2>
+      <p>Your reply goes directly to the owner’s BriefReady inbox. It does not change the brief until the owner reviews and applies it.</p>
+      <label className="shared-reply-label" htmlFor="shared-reply">Your answers or requested changes</label>
+      <textarea id="shared-reply" rows={5} maxLength={10_000} value={reply} onChange={(event) => setReply(event.target.value)} placeholder="Write your answers here" />
+      <button className="primary-action" type="button" onClick={() => void sendReply()} disabled={replyBusy || !reply.trim()}>{replyBusy ? "Sending…" : "Send reply"}</button>
+      {replyState && <p role="status" className="shared-reply-status">{replyState}</p>}
     </div>
-    <p className="share-privacy-note">Anyone with this link can view this copy until it expires or the owner revokes it. Do not forward it beyond the intended reviewers.</p>
+    <p className="share-privacy-note">Anyone with this link can view this copy and send a reply until it expires or the owner revokes it. Do not forward it beyond the intended reviewers.</p>
   </div></main>;
 }

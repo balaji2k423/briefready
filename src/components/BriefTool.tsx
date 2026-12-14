@@ -17,6 +17,7 @@ type Saved = {
 type ReplyRecord = ReplyHistoryEntry;
 type LocalProject = { id: string; name: string; updatedAt: string; state: Saved };
 type ShareLink = { id: string; url: string; ownerToken: string; expiresAt: string };
+type IncomingReply = { id: string; text: string; created_at: string };
 
 const KEY = "briefready:v1";
 const PROJECTS_KEY = "briefready:projects:v1";
@@ -111,6 +112,7 @@ export default function BriefTool() {
   const [projects, setProjects] = useState<LocalProject[]>(loadProjects);
   const [activeProjectId, setActiveProjectId] = useState("");
   const [shareLinks, setShareLinks] = useState<ShareLink[]>(loadShareLinks);
+  const [shareReplies, setShareReplies] = useState<Record<string, IncomingReply[]>>({});
   const [shareReady, setShareReady] = useState(false);
   const [sharingOpen, setSharingOpen] = useState(false);
   const [shareBusy, setShareBusy] = useState(false);
@@ -179,9 +181,9 @@ export default function BriefTool() {
     try { await navigator.clipboard.writeText(value); setNotice(msg); }
     catch { setNotice("Clipboard access is unavailable in this browser."); }
   }
-  function applyClientReply() {
+  function recordClientReply(rawText: string) {
     if (!analysis) return;
-    const text = s.reply.trim();
+    const text = rawText.trim();
     if (!text) { setNotice("Paste a client reply first."); return; }
     if (s.replyHistory.some((record) => record.text === text)) { setNotice("This reply is already in the history."); return; }
     const answerItems = replyEvidence(analysis, text);
@@ -192,6 +194,8 @@ export default function BriefTool() {
     patch({ appliedReply: text, replyHistory: [...s.replyHistory, record] });
     setNotice(conflicts.length ? `Reply saved. ${conflicts.length} changed detail(s) need your review.` : after > before ? `${after - before} point(s) settled by the reply.` : "Reply saved in the clarification history.");
   }
+
+  function applyClientReply() { recordClientReply(s.reply); }
 
   function resolveReplyConflict(replyId: string, itemId: string, decision: "accept" | "keep") {
     patch({ replyHistory: s.replyHistory.map((record) => record.id === replyId
@@ -222,6 +226,18 @@ export default function BriefTool() {
       setShareLinks((current) => current.filter((entry) => entry.id !== link.id));
       setNotice("Share link revoked.");
     } catch (error) { setNotice(error instanceof Error ? error.message : "Could not revoke this link."); }
+    finally { setShareBusy(false); }
+  }
+
+  async function checkShareReplies(link: ShareLink) {
+    setShareBusy(true);
+    try {
+      const response = await fetch(`/api/project-share?id=${encodeURIComponent(link.id)}&responses=1`, { headers: { Authorization: `Bearer ${link.ownerToken}` } });
+      if (!response.ok) throw new Error("Could not load replies for this link.");
+      const result = await response.json() as { replies: IncomingReply[] };
+      setShareReplies((current) => ({ ...current, [link.id]: result.replies }));
+      setNotice(result.replies.length ? `${result.replies.length} client reply/replies loaded. Review the matching project before applying.` : "No client replies yet.");
+    } catch (error) { setNotice(error instanceof Error ? error.message : "Could not load client replies."); }
     finally { setShareBusy(false); }
   }
 
@@ -296,7 +312,7 @@ export default function BriefTool() {
                 <option value="">Open a saved project…</option>
                 {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
               </select>
-              <button type="button" className="outline-action" onClick={() => setSharingOpen(true)} disabled={!analysis}>Share read-only link</button>
+              <button type="button" className="outline-action" onClick={() => setSharingOpen(true)} disabled={!analysis}>Share project link</button>
               <button type="button" className="outline-action" onClick={saveProject} disabled={!analysis}>Save project</button>
               <button type="button" className="outline-action" onClick={exportProject} disabled={!analysis}>Export project file</button>
               <label className="outline-action file-action" htmlFor="project-file">Import project file</label>
@@ -506,14 +522,15 @@ export default function BriefTool() {
         <section className="share-dialog" role="dialog" aria-modal="true" aria-labelledby="share-title">
           <button type="button" className="share-close" onClick={() => setSharingOpen(false)} aria-label="Close sharing dialog">×</button>
           <p className="tool-kicker">PRIVATE PROJECT LINK</p>
-          <h2 id="share-title">Share a read-only brief</h2>
-          <p>This uploads the current request, brief edits and client replies to BriefReady storage. Anyone with the link can view them for 7 days. You can revoke the link from this browser.</p>
+          <h2 id="share-title">Share a brief and collect a reply</h2>
+          <p>This uploads the current request, brief edits and client replies to BriefReady storage. Anyone with the link can view the brief and send a reply for 7 days. You can check replies and revoke the link from this browser.</p>
           {!shareReady && <p className="share-service-status" role="status">Cloud sharing needs a connected database before it can be used.</p>}
           <button type="button" className="primary-action" onClick={createShareLink} disabled={!shareReady || shareBusy || !analysis}>{shareBusy ? "Working…" : "Upload and create 7-day link"}</button>
           {shareLinks.length > 0 && <div className="share-link-list"><h3>Your active links</h3>{shareLinks.map((link) => <article key={link.id}>
             <input aria-label="Read-only share link" readOnly value={link.url} onFocus={(event) => event.currentTarget.select()} />
             <small>Expires {new Date(link.expiresAt).toLocaleString()}</small>
-            <div><button type="button" className="outline-action" onClick={() => void copy(link.url, "Share link copied.")}>Copy link</button><button type="button" className="text-action" onClick={() => void revokeShareLink(link)} disabled={shareBusy}>Revoke</button></div>
+            <div><button type="button" className="outline-action" onClick={() => void copy(link.url, "Share link copied.")}>Copy link</button><button type="button" className="outline-action" onClick={() => void checkShareReplies(link)} disabled={shareBusy}>Check replies</button><button type="button" className="text-action" onClick={() => void revokeShareLink(link)} disabled={shareBusy}>Revoke</button></div>
+            {(shareReplies[link.id] ?? []).map((incoming) => <div className="incoming-reply" key={incoming.id}><small>Received {new Date(incoming.created_at).toLocaleString()}</small><p>{incoming.text}</p><button type="button" className="text-action" onClick={() => { patch({ reply: incoming.text }); setTab("evidence"); setSharingOpen(false); setNotice("Reply loaded. Check that the correct project is open, then review and apply it."); }}>Load into reply box</button></div>)}
           </article>)}</div>}
         </section>
       </div>}

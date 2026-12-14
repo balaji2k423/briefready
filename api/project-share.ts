@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 
 const TABLE = "brief_shares";
+const REPLIES = "brief_share_replies";
 const MAX_PAYLOAD = 150_000;
 const SHARE_DAYS = 7;
 
@@ -52,11 +53,11 @@ function queryValue(req: Request, key: string) {
   return Array.isArray(value) ? value[0] : value;
 }
 
-async function db(path: string, method = "GET", payload?: unknown) {
+async function db(path: string, method = "GET", payload?: unknown, table = TABLE) {
   const base = process.env.SUPABASE_URL?.replace(/\/$/, "");
   const secret = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!base || !secret) throw new Error("not_configured");
-  const response = await fetch(`${base}/rest/v1/${TABLE}${path}`, {
+  const response = await fetch(`${base}/rest/v1/${table}${path}`, {
     method,
     headers: {
       apikey: secret,
@@ -82,13 +83,19 @@ export default async function handler(req: Request, res: Response) {
   }
   if (req.method === "GET") {
     const id = queryValue(req, "id");
-    const shareToken = bearer(req);
-    if (!id || !/^[0-9a-f-]{36}$/i.test(id) || !shareToken) return res.status(404).json({ error: "share_unavailable" });
+    const accessToken = bearer(req);
+    if (!id || !/^[0-9a-f-]{36}$/i.test(id) || !accessToken) return res.status(404).json({ error: "share_unavailable" });
     try {
       const rows = await db(`?select=id,share_hash,payload,expires_at,revoked_at&id=eq.${encodeURIComponent(id)}&limit=1`);
       const row = Array.isArray(rows) ? rows[0] : undefined;
       const expires = Date.parse(row?.expires_at);
-      if (!row || row.revoked_at || !Number.isFinite(expires) || expires <= Date.now() || !matches(shareToken, row.share_hash)) return res.status(404).json({ error: "share_unavailable" });
+      if (!row || row.revoked_at || !Number.isFinite(expires) || expires <= Date.now()) return res.status(404).json({ error: "share_unavailable" });
+      if (queryValue(req, "responses") === "1") {
+        if (!matches(accessToken, row.owner_hash)) return res.status(404).json({ error: "share_unavailable" });
+        const replies = await db(`?select=id,text,created_at&share_id=eq.${encodeURIComponent(id)}&order=created_at.desc&limit=100`, "GET", undefined, REPLIES);
+        return res.status(200).json({ replies });
+      }
+      if (!matches(accessToken, row.share_hash)) return res.status(404).json({ error: "share_unavailable" });
       return res.status(200).json({ project: row.payload, expiresAt: row.expires_at });
     } catch (error) {
       return res.status((error as Error).message === "not_configured" ? 503 : 502).json({ error: "sharing_unavailable" });
@@ -108,6 +115,20 @@ export default async function handler(req: Request, res: Response) {
   const body = bodyOf(req);
   if (!body) return res.status(400).json({ error: "invalid_request" });
   try {
+    if (body.action === "reply") {
+      const id = typeof body.id === "string" ? body.id : "";
+      const replyToken = bearer(req);
+      const text = typeof body.text === "string" ? body.text.trim() : "";
+      if (!/^[0-9a-f-]{36}$/i.test(id) || !replyToken || !text || text.length > 10_000) return res.status(400).json({ error: "invalid_reply" });
+      const rows = await db(`?select=id,share_hash,expires_at,revoked_at&id=eq.${encodeURIComponent(id)}&limit=1`);
+      const row = Array.isArray(rows) ? rows[0] : undefined;
+      const expires = Date.parse(row?.expires_at);
+      if (!row || row.revoked_at || !Number.isFinite(expires) || expires <= Date.now() || !matches(replyToken, row.share_hash)) return res.status(404).json({ error: "share_unavailable" });
+      const existing = await db(`?select=id,text&share_id=eq.${encodeURIComponent(id)}&limit=100`, "GET", undefined, REPLIES);
+      if (Array.isArray(existing) && existing.some((entry) => entry?.text === text)) return res.status(200).json({ received: true, duplicate: true });
+      await db("", "POST", { share_id: id, text }, REPLIES);
+      return res.status(201).json({ received: true });
+    }
     if (body.action === "create") {
       if (!validProject(body.project)) return res.status(400).json({ error: "invalid_project" });
       const serialized = JSON.stringify(body.project);
