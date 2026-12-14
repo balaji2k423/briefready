@@ -35,7 +35,7 @@ const steps = [
 const features = [
   { title: "Nothing invented", text: "Every Confirmed point quotes the request. Gaps read “To be confirmed”." },
   { title: "Vague words flagged", text: "“Modern”, “simple” and “ASAP” are caught and explained." },
-  { title: "Private by design", text: "Your text is analysed in your browser and never sent to a server." },
+  { title: "Local by default", text: "Core analysis stays in your browser. Optional AI and email actions send selected text to their service." },
   { title: "Questions that get answers", text: "Short, ordered by what blocks the work first." },
   { title: "Fully editable", text: "Change any label or line before you copy or download." },
   { title: "Accessible", text: "Status shown by text and icon, keyboard friendly, works on phones." },

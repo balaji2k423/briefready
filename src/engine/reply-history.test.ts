@@ -20,13 +20,22 @@ describe("multi-reply clarification history", () => {
     const earlier = replyEvidence(analysis, "We need five pages.");
     const later = replyEvidence(analysis, "Actually, we need six pages.");
     const history: ReplyHistoryEntry[] = [{ id: "one", text: "We need five pages.", createdAt: "2026-12-13T00:00:00Z", items: earlier, conflicts: [] }];
-    expect(findReplyConflicts(history, later)).toContain("pages");
+    expect(findReplyConflicts(analysis, history, later)).toContain("pages");
     history.push({ id: "two", text: "Actually, we need six pages.", createdAt: "2026-12-13T00:01:00Z", items: later, conflicts: ["pages"] });
     expect(applyReplyHistory(analysis, history).find((item) => item.id === "pages")?.quote).toBe("five pages");
     history[1].resolutions = { pages: "accept" };
     expect(applyReplyHistory(analysis, history).find((item) => item.id === "pages")?.quote).toBe("six pages");
     history[1].resolutions = { pages: "keep" };
     expect(applyReplyHistory(analysis, history).find((item) => item.id === "pages")?.quote).toBe("five pages");
+  });
+
+  it("flags a first client reply that contradicts the original request", () => {
+    const analysis = analyse("Build a five-page website.");
+    const correction = replyEvidence(analysis, "Correction: we need six pages.");
+    const conflicts = findReplyConflicts(analysis, [], correction);
+    expect(conflicts).toContain("pages");
+    const history: ReplyHistoryEntry[] = [{ id: "correction", text: "Correction: we need six pages.", createdAt: "2026-12-14T00:00:00Z", items: correction, conflicts, resolutions: { pages: "accept" } }];
+    expect(applyReplyHistory(analysis, history).find((item) => item.id === "pages")?.quote).toBe("six pages");
   });
 
   it("captures a negative feature as the actual requirement, not its opposite", () => {

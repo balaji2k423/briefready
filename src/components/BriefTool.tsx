@@ -164,7 +164,7 @@ export default function BriefTool() {
     if (!text) { setNotice("Paste a client reply first."); return; }
     if (s.replyHistory.some((record) => record.text === text)) { setNotice("This reply is already in the history."); return; }
     const answerItems = replyEvidence(analysis, text);
-    const conflicts = findReplyConflicts(s.replyHistory, answerItems);
+    const conflicts = findReplyConflicts(analysis, s.replyHistory, answerItems);
     const record: ReplyRecord = { id: `reply-${Date.now()}`, text, createdAt: new Date().toISOString(), items: answerItems, conflicts, resolutions: {} };
     const before = items.filter((i) => i.status === "confirmed").length;
     const after = applyReply({ ...analysis, items }, text).filter((i) => i.status === "confirmed").length;

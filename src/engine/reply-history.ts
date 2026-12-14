@@ -23,7 +23,7 @@ export function applyReplyHistory(analysis: Analysis, history: ReplyHistoryEntry
   }, analysis.items);
 }
 
-export function findReplyConflicts(history: ReplyHistoryEntry[], next: Item[]): string[] {
-  const previous = history.flatMap((entry) => entry.items);
-  return [...new Set(next.filter((item) => previous.some((old) => old.id === item.id && old.quote.toLowerCase() !== item.quote.toLowerCase())).map((item) => item.id))];
+export function findReplyConflicts(analysis: Analysis, history: ReplyHistoryEntry[], next: Item[]): string[] {
+  const previous = applyReplyHistory(analysis, history);
+  return [...new Set(next.filter((item) => previous.some((old) => old.id === item.id && old.status === "confirmed" && old.quote.toLowerCase() !== item.quote.toLowerCase())).map((item) => item.id))];
 }
