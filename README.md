@@ -26,9 +26,13 @@ The rule-based workflow works without service credentials. Optional AI helpers p
 
 Gmail sending uses Nodemailer over TLS on `smtp.gmail.com:465`. Google requires 2-Step Verification to create an app password. Create one at [Google Account App Passwords](https://myaccount.google.com/apppasswords), then add `GMAIL_USER` and `GMAIL_APP_PASSWORD` to Vercel and redeploy. Keep the app password server-side; never place it in browser code or Git. An SMTP authentication error is returned without exposing the password.
 
+### Enable accounts and cloud projects
+
+The main workspace uses Supabase email/password authentication. Add `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` to the Vercel project environment; these are used by the browser client. Apply [`supabase/migrations/20261214010000_brief_projects.sql`](supabase/migrations/20261214010000_brief_projects.sql) to the same Supabase project. Named project payloads are stored in `public.brief_projects` and protected by row-level policies matching each row's `user_id` to the signed-in user. Drafts and share-link owner tokens remain browser-local and are keyed per account. No shared default credentials are provided.
+
 ### Enable cloud share links
 
-Cloud sharing requires a Supabase project and two **server-side** Vercel environment variables. It remains unavailable until the database migration and variables are configured; local saves and JSON export continue to work without them.
+Cloud sharing requires the existing Supabase project and two **server-side** Vercel environment variables. It remains unavailable until the database migration and variables are configured; project accounts and JSON export work separately.
 
 1. Create a Supabase project and apply [`supabase/migrations/20261214000000_brief_shares.sql`](supabase/migrations/20261214000000_brief_shares.sql) in its SQL editor.
 2. In Vercel, add `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` to the project environment. Mark the service-role key as sensitive. Never put it in browser code, `.env.example`, or Git.
@@ -40,9 +44,9 @@ The Supabase service-role key bypasses row-level security and must stay only in 
 
 ## Main journey
 
-1. Paste a client message or choose an example; analyse and inspect each source-backed result.
+1. Create an account or sign in, then paste a client message or choose an example; analyse and inspect each source-backed result.
 2. Adjust the project type when needed, then edit the brief, checklist, and client questions.
-3. Save named projects in this browser, or export a portable project JSON file to transfer it to another device.
+3. Save named projects to your private account, or export a portable project JSON file to transfer it to another device.
 4. Add replies one at a time. Earlier replies and exact quotes remain in the history; for changed values, choose whether to use the newer answer or keep the earlier one.
 5. Copy or download the brief, or choose an optional AI/email action after reviewing the content.
 
@@ -50,7 +54,7 @@ The Supabase service-role key bypasses row-level security and must stay only in 
 
 The three Round 2 commitments are addressed in the build:
 
-1. **Saved, shareable briefs:** named projects are stored in the current browser. Export/import moves the full draft and history between devices. The file is readable JSON and can be shared with selected recipients.
+1. **Saved, shareable briefs:** named projects sync to the signed-in user's private Supabase account. Export/import moves the full draft and history between devices. The file is readable JSON and can be shared with selected recipients.
 2. **Multi-reply history:** each reply is retained with its source evidence and timestamp. A later answer that changes a value is flagged, and the user can explicitly accept it or keep the earlier value. The selected value is reflected in the draft and saved with the project.
 3. **Stronger extraction and measurable checks:** the rules now capture negative feature requirements as written, full acceptance conditions, report deliverables, writing asset ownership, and combined Android/iOS wording. Two labelled regression sets report precision and recall below.
 
@@ -71,18 +75,18 @@ These small, hand-written development examples are not an independent test set a
 - **Reply history:** `src/engine/reply-history.ts` applies replies in order and flags changes without silently replacing earlier decisions.
 - **Optional AI:** Vercel serverless functions call Groq's GPT-OSS 20B for additional gap suggestions, email drafting, and translation when `GROQ_API_KEY` is configured. Gemini is the fallback when no Groq key is present. Findings are checked against source text before display, and requests have a bounded timeout.
 - **Optional email:** the Vercel serverless function uses Nodemailer and Gmail SMTP. It sends only after the user presses Send and confirms the recipient; Gmail credentials stay server-side.
-- **Storage:** localStorage holds the working draft and named saves. Optional cloud shares and the client reply inbox use a Vercel serverless API and Supabase Postgres tables. There are no user accounts or collaborative editing.
+- **Storage and accounts:** Supabase Auth manages email/password accounts; named projects live in Postgres with row-level security scoped by user ID. Per-account browser storage holds the working draft and share-link owner tokens. Optional cloud shares and the client reply inbox use a Vercel serverless API and separate Supabase tables.
 - **Portable sharing:** exported project JSON includes client text, edits, checklists, questions, and replies. It is not encrypted, password-protected, or revocable. Optional cloud links are revocable and expire after seven days. Anyone holding the link can view the shared copy and submit a reply, but cannot edit the brief. Cloud links require the operator's Supabase and Vercel setup above.
 - **Limits:** English-focused rules can miss unusual wording, one result per category may not capture every repeated feature, and a contradiction needs human judgement. Each request and reply is capped at 10,000 characters.
 
 ## Improvements since Round 2
 
-The original source highlighting, project-specific checklists, and client reply update remain. Round 3 adds named local saves and portable files, ordered reply evidence with conflict flags and a human decision for changed values, broader pattern coverage, measurable evaluation output, and optional revocable seven-day cloud share links with an owner-only reply inbox. Cloud storage requires the operator configuration above and is not enabled by default.
+The original source highlighting, project-specific checklists, and client reply update remain. Round 3 adds named cloud saves with private accounts, automatic analysis-result scrolling, improved AI gap suggestions, email draft cleanup after send, ordered reply evidence with conflict flags and a human decision for changed values, broader pattern coverage, measurable evaluation output, and optional revocable seven-day cloud share links with an owner-only reply inbox.
 
 ## Roadmap
 
 1. Expand the labelled set with independently reviewed requests and report results by project type and category.
-2. Add authenticated team workspaces with per-user access, encrypted data handling and a managed retention policy.
+2. Add team workspaces with role-based access and a managed retention policy.
 3. Add client approvals with a review portal, approval checkpoints and an auditable record of agreed scope.
 
 ## Contribution

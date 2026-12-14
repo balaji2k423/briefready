@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { supabase } from "../lib/supabase";
 import "../tool.css";
 import AiPanel from "./AiPanel";
 import {
@@ -19,9 +20,8 @@ type LocalProject = { id: string; name: string; updatedAt: string; state: Saved 
 type ShareLink = { id: string; url: string; ownerToken: string; expiresAt: string };
 type IncomingReply = { id: string; text: string; created_at: string };
 
-const KEY = "briefready:v1";
-const PROJECTS_KEY = "briefready:projects:v1";
-const SHARES_KEY = "briefready:shares:v1";
+const draftKey = (userId: string) => `briefready:v2:${userId}:draft`;
+const sharesKey = (userId: string) => `briefready:v2:${userId}:shares`;
 const blank: Saved = { request: "", analysed: "", reply: "", appliedReply: "", edits: {}, overrides: {}, checked: {}, qEdits: {}, replyHistory: [] };
 const symbols: Record<Status, string> = { confirmed: "✓", unclear: "?", missing: "—" };
 
@@ -56,9 +56,9 @@ function validSaved(value: unknown): value is Saved {
     (state.replyHistory === undefined || Array.isArray(state.replyHistory) && state.replyHistory.every(validReply));
 }
 
-function load(): Saved {
+function load(key: string): Saved {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = localStorage.getItem(key);
     if (!raw) return blank;
     const value = JSON.parse(raw);
     if (!validSaved(value)) return blank;
@@ -67,16 +67,9 @@ function load(): Saved {
   } catch { return blank; }
 }
 
-function loadProjects(): LocalProject[] {
+function loadShareLinks(key: string): ShareLink[] {
   try {
-    const value = JSON.parse(localStorage.getItem(PROJECTS_KEY) || "[]");
-    return Array.isArray(value) ? value.filter((p) => p && typeof p.id === "string" && p.id.length <= 120 && typeof p.name === "string" && p.name.length <= 80 && typeof p.updatedAt === "string" && validSaved(p.state)) : [];
-  } catch { return []; }
-}
-
-function loadShareLinks(): ShareLink[] {
-  try {
-    const value = JSON.parse(localStorage.getItem(SHARES_KEY) || "[]");
+    const value = JSON.parse(localStorage.getItem(key) || "[]");
     return Array.isArray(value) ? value.filter((entry) => entry && typeof entry.id === "string" && typeof entry.url === "string" && typeof entry.ownerToken === "string" && typeof entry.expiresAt === "string") : [];
   } catch { return []; }
 }
@@ -103,15 +96,17 @@ function save(name: string, body: string) {
   URL.revokeObjectURL(url);
 }
 
-export default function BriefTool() {
-  const [s, setS] = useState<Saved>(load);
+export default function BriefTool({ userId }: { userId: string }) {
+  const [s, setS] = useState<Saved>(() => load(draftKey(userId)));
   const [tab, setTab] = useState<Tab>("evidence");
   const [active, setActive] = useState("deliverable");
   const [notice, setNotice] = useState("");
   const [extra, setExtra] = useState<string[]>([]); // AI-suggested questions the user chose to add
-  const [projects, setProjects] = useState<LocalProject[]>(loadProjects);
+  const [projects, setProjects] = useState<LocalProject[]>([]);
+  const [projectsReady, setProjectsReady] = useState(false);
+  const [scrollTick, setScrollTick] = useState(0);
   const [activeProjectId, setActiveProjectId] = useState("");
-  const [shareLinks, setShareLinks] = useState<ShareLink[]>(loadShareLinks);
+  const [shareLinks, setShareLinks] = useState<ShareLink[]>(() => loadShareLinks(sharesKey(userId)));
   const [shareReplies, setShareReplies] = useState<Record<string, IncomingReply[]>>({});
   const [shareReady, setShareReady] = useState(false);
   const [sharingOpen, setSharingOpen] = useState(false);
@@ -119,25 +114,52 @@ export default function BriefTool() {
   const patch = (p: Partial<Saved>) => setS((c) => ({ ...c, ...p }));
 
   useEffect(() => {
-    try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* storage unavailable */ }
+    try { localStorage.setItem(draftKey(userId), JSON.stringify(s)); } catch { /* storage unavailable */ }
   }, [s]);
   useEffect(() => {
-    try { localStorage.setItem(PROJECTS_KEY, JSON.stringify(projects)); } catch { setNotice("Browser storage is full. Export a project file before continuing."); }
-  }, [projects]);
-  useEffect(() => {
-    try { localStorage.setItem(SHARES_KEY, JSON.stringify(shareLinks)); } catch { setNotice("Could not save share-link controls in this browser."); }
-  }, [shareLinks]);
+    try { localStorage.setItem(sharesKey(userId), JSON.stringify(shareLinks)); } catch { setNotice("Could not save share-link controls in this browser."); }
+  }, [shareLinks, userId]);
   useEffect(() => {
     let current = true;
     fetch("/api/project-share?health=1").then((response) => response.json()).then((value) => { if (current) setShareReady(value.configured === true); }).catch(() => { if (current) setShareReady(false); });
     return () => { current = false; };
   }, []);
   useEffect(() => {
-    if (!activeProjectId) return;
-    setProjects((current) => current.map((project) => project.id === activeProjectId ? { ...project, state: s, updatedAt: new Date().toISOString() } : project));
-  }, [s, activeProjectId]);
+    let active = true;
+    const client = supabase;
+    if (!client) return () => { active = false; };
+    async function loadCloudProjects() {
+      const { data, error } = await client!.from("brief_projects").select("id,name,payload,updated_at").eq("user_id", userId).order("updated_at", { ascending: false });
+      if (!active) return;
+      if (error) setNotice("Could not load saved projects. Check your connection and refresh.");
+      else setProjects((data ?? []).filter((row) => validSaved(row.payload)).map((row) => ({ id: row.id, name: row.name, state: row.payload as Saved, updatedAt: row.updated_at })));
+      setProjectsReady(true);
+    }
+    if (supabase) void loadCloudProjects();
+    return () => { active = false; };
+  }, [userId]);
+  useEffect(() => {
+    const client = supabase;
+    if (!client || !projectsReady || !activeProjectId || !projects.some((project) => project.id === activeProjectId)) return;
+    const timer = window.setTimeout(async () => {
+      const { error } = await client.from("brief_projects").upsert({ id: activeProjectId, user_id: userId, name: projects.find((project) => project.id === activeProjectId)?.name, payload: s, updated_at: new Date().toISOString() });
+      if (error) setNotice("Your latest project edits could not sync. Check your connection.");
+      else setProjects((current) => current.map((project) => project.id === activeProjectId ? { ...project, state: s, updatedAt: new Date().toISOString() } : project));
+    }, 450);
+    return () => window.clearTimeout(timer);
+  }, [s, activeProjectId, projectsReady, userId]);
 
   const analysis = useMemo(() => (s.analysed ? analyse(s.analysed) : null), [s.analysed]);
+  useEffect(() => {
+    if (!scrollTick || !analysis) return;
+    const frame = window.requestAnimationFrame(() => {
+      document.getElementById("desk-heading")?.scrollIntoView({
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+        block: "start",
+      });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [scrollTick, analysis]);
   const items = useMemo<Item[]>(() => {
     if (!analysis) return [];
     const settled = applyReplyHistory(analysis, s.replyHistory);
@@ -166,6 +188,7 @@ export default function BriefTool() {
     setActiveProjectId("");
     patch({ analysed: s.request, reply: "", appliedReply: "", replyHistory: [], overrides: {}, edits: {}, checked: {}, qEdits: {} });
     setActive("deliverable"); setTab("evidence"); setExtra([]);
+    setScrollTick((tick) => tick + 1);
   }
   function useExample(text: string) {
     setActiveProjectId("");
@@ -173,9 +196,9 @@ export default function BriefTool() {
     setActive("deliverable"); setTab("evidence"); setExtra([]);
   }
   function clearAll() {
-    try { localStorage.removeItem(KEY); } catch { /* ignore */ }
-    try { localStorage.removeItem(PROJECTS_KEY); } catch { /* ignore */ }
-    setActiveProjectId(""); setProjects([]); setS(blank); setExtra([]); setNotice("All local drafts and saved projects cleared.");
+    try { localStorage.removeItem(draftKey(userId)); } catch { /* ignore */ }
+    void supabase?.from("brief_projects").delete().eq("user_id", userId);
+    setActiveProjectId(""); setProjects([]); setS(blank); setExtra([]); setNotice("Your draft and saved projects were cleared.");
   }
   async function copy(value: string, msg: string) {
     try { await navigator.clipboard.writeText(value); setNotice(msg); }
@@ -241,14 +264,18 @@ export default function BriefTool() {
     finally { setShareBusy(false); }
   }
 
-  function saveProject() {
+  async function saveProject() {
     if (!analysis) { setNotice("Analyse a request before saving a project."); return; }
     const name = window.prompt("Name this project")?.trim();
     if (!name) return;
-    const id = `project-${Date.now()}`;
-    setProjects((current) => [{ id, name: name.slice(0, 80), updatedAt: new Date().toISOString(), state: s }, ...current]);
+    if (!supabase) { setNotice("Project sync is not configured."); return; }
+    const id = crypto.randomUUID();
+    const projectName = name.slice(0, 80);
+    const { error } = await supabase.from("brief_projects").insert({ id, user_id: userId, name: projectName, payload: s });
+    if (error) { setNotice("Could not save this project to your account. Please try again."); return; }
+    setProjects((current) => [{ id, name: projectName, updatedAt: new Date().toISOString(), state: s }, ...current]);
     setActiveProjectId(id);
-    setNotice("Project saved in this browser.");
+    setNotice("Project saved to your private account.");
   }
 
   function openProject(id: string) {
@@ -284,6 +311,7 @@ export default function BriefTool() {
     <main id="tool" className="tool-shell">
       <div className="tool-inner">
         <header className="tool-intro">
+          <div className="workspace-account"><span>Private workspace</span><button type="button" onClick={() => { void supabase?.auth.signOut(); }}>Sign out</button></div>
           <p className="tool-kicker">Your workspace / 01</p>
           <h1>From message to <em>meaning.</em></h1>
           <p>Paste the exact words your client sent. See what is settled, what is vague and what is missing, then send focused questions.</p>
@@ -307,9 +335,9 @@ export default function BriefTool() {
               <button type="button" className="primary-action" onClick={run}>Analyse request →</button>
             </div>
             <div className="project-actions" aria-label="Saved projects">
-              <label htmlFor="saved-projects">Projects</label>
+              <label htmlFor="saved-projects">Your cloud projects</label>
               <select id="saved-projects" value="" onChange={(e) => openProject(e.target.value)}>
-                <option value="">Open a saved project…</option>
+                <option value="">{projectsReady ? "Open a saved project…" : "Loading your projects…"}</option>
                 {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
               </select>
               <button type="button" className="outline-action" onClick={() => setSharingOpen(true)} disabled={!analysis}>Share project link</button>

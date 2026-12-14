@@ -41,10 +41,10 @@ export default function AiPanel({ analysis, items, questions, edits, onAddQuesti
   };
 
   const askGaps = () => run("gaps", async () => {
-    const d = await post("/api/ai", { mode: "gaps", text: analysis.text, known: items.filter((i) => i.quote).map((i) => i.quote) });
+    const d = await post("/api/ai", { mode: "gaps", text: analysis.text, known: items.map((i) => ({ label: i.label, status: i.status, quote: i.quote, question: i.question })) });
     const ok = verifyAi(analysis.text, d.findings);
     setFound(ok);
-    setMsg(ok.length ? `${ok.length} verified suggestion(s). Anything the AI could not quote was discarded.` : "The AI found nothing extra.");
+    setMsg(ok.length ? `${ok.length} additional scope question(s) found. Suggestions without a source quote were discarded.` : "No additional AI suggestions this time. Review the checklist above for the request’s existing gaps.");
   });
 
   const draft = () => run("draft", async () => {
@@ -58,7 +58,8 @@ export default function AiPanel({ analysis, items, questions, edits, onAddQuesti
   const send = () => run("send", async () => {
     if (!window.confirm(`Send this email to ${mail.to}?`)) return;
     await post("/api/send", { to: mail.to, replyTo: mail.from, subject: mail.subject, body: mail.body, confirm: true });
-    setMsg("Email sent.");
+    setMail({ to: "", from: "", subject: "", body: "" });
+    setMsg("Email sent. Please check your spam folder if it doesn’t appear in your inbox.");
   });
 
   return (

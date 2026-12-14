@@ -75,9 +75,10 @@ async function callAi(system: string, user: string): Promise<any> {
 
 const GAPS = `You review a client's project request for a freelancer.
 Return ONLY JSON: {"findings":[{"quote":string,"label":string,"reason":string,"question":string}]}.
-Rules: "quote" must be copied character for character from the request (3-80 chars).
-Flag only vague, ambiguous or self-contradicting phrases that are NOT in the "known" list. Max 5.
-"question" is one short question for the client. Never invent facts. No markdown.`;
+Use the request and existing checklist to find important unanswered scope details a freelancer needs before estimating or starting (for example audience, required content/data, integrations, approval, launch, and ownership).
+Rules: "quote" must be copied character for character from the request (3-80 chars) and must anchor a real phrase in it.
+Do not repeat anything covered by "known". Do not ask about details already explicit in the request. Max 5, prioritize consequential gaps, and return [] when the request is too specific to reveal additional gaps.
+"question" is one short, neutral question for the client. Never assume an answer or invent facts. No markdown.`;
 
 const EMAIL = `You draft a polite email from a freelancer to a client.
 Return ONLY JSON: {"subject":string,"body":string}.
