@@ -24,6 +24,8 @@ npm run eval
 
 The rule-based workflow works without service credentials. Optional AI helpers and email sending need `GEMINI_API_KEY`, `RESEND_API_KEY`, and `FROM_EMAIL` in the Vercel environment. Never commit those secrets. `GEMINI_MODEL` can optionally select a Gemini model.
 
+If email reports that Resend returned `401`, replace `RESEND_API_KEY` in Vercel with an active Resend API key, then redeploy. A `403` usually means the `FROM_EMAIL` sender domain has not been verified in Resend. The API now reports those configuration cases separately and does not expose the key.
+
 ### Enable cloud share links
 
 Cloud sharing requires a Supabase project and two **server-side** Vercel environment variables. It remains unavailable until the database migration and variables are configured; local saves and JSON export continue to work without them.
