@@ -1,4 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const smtp = vi.hoisted(() => ({ createTransport: vi.fn(), sendMail: vi.fn() }));
+vi.mock("nodemailer", () => ({ default: { createTransport: smtp.createTransport } }));
+
 import handler from "./send";
 
 function response() {
@@ -12,32 +16,36 @@ async function invoke() {
 }
 
 beforeEach(() => {
-  vi.stubEnv("RESEND_API_KEY", "test-resend-key");
-  vi.stubEnv("FROM_EMAIL", "BriefReady <team@example.com>");
+  smtp.createTransport.mockClear();
+  smtp.sendMail.mockClear();
+  vi.stubEnv("GMAIL_USER", "team@gmail.com");
+  vi.stubEnv("GMAIL_APP_PASSWORD", "test-app-password");
+  smtp.sendMail.mockResolvedValue({});
+  smtp.createTransport.mockReturnValue({ sendMail: smtp.sendMail });
 });
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 
 describe("email sender API", () => {
-  it("explains an invalid Resend key without exposing credentials", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("unauthorized", { status: 401 }));
+  it("maps Gmail authentication failures without exposing credentials", async () => {
+    smtp.sendMail.mockRejectedValue({ code: "EAUTH", responseCode: 535 });
     const result = await invoke();
     expect(result.code).toBe(502);
-    expect(result.body).toEqual({ error: "Resend rejected its API key. Check RESEND_API_KEY in Vercel." });
+    expect(result.body).toEqual({ error: "Gmail rejected the app password. Check GMAIL_USER, create an app password with 2-Step Verification enabled, and update GMAIL_APP_PASSWORD in Vercel." });
   });
 
-  it("explains an unverified sender", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("forbidden", { status: 403 }));
+  it("uses Gmail SMTP with TLS and confirmed email details", async () => {
     const result = await invoke();
-    expect(result.code).toBe(502);
-    expect(result.body).toEqual({ error: "Resend rejected the sender. Verify the FROM_EMAIL domain in Resend." });
+    expect(result.code).toBe(200);
+    expect(smtp.createTransport).toHaveBeenCalledWith(expect.objectContaining({ host: "smtp.gmail.com", port: 465, secure: true }));
+    expect(smtp.sendMail).toHaveBeenCalledWith(expect.objectContaining({ to: "client@example.com", replyTo: "owner@example.com", text: "Please confirm scope." }));
   });
 
-  it("does not call Resend when mail configuration is missing", async () => {
-    vi.stubEnv("RESEND_API_KEY", "");
-    const fetch = vi.spyOn(globalThis, "fetch");
+  it("does not connect when Gmail configuration is missing", async () => {
+    vi.stubEnv("GMAIL_APP_PASSWORD", "");
     const result = await invoke();
     expect(result.code).toBe(503);
-    expect(fetch).not.toHaveBeenCalled();
+    expect(smtp.createTransport).not.toHaveBeenCalled();
   });
 });
+
